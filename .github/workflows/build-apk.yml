@@ -6,11 +6,11 @@ on:
     branches:
       - main
       - fix/auto-fund-data-completion
-      - feature/signal-performance-tracker-v2
   push:
     branches:
       - main
       - fix/auto-fund-data-completion
+      - feature/signal-performance-tracker-v2
 
 jobs:
   build:
