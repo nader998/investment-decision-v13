@@ -20,14 +20,16 @@ import kotlin.math.min
 internal data class FundSignalSnapshot(
     val id: String, val fundName: String, val insCode: String, val signalDate: String,
     val signalPrice: Double, val entry1: Double, val entry2: Double,
-    val stopLoss: Double, val target1: Double, val target2: Double
+    val stopLoss: Double, val target1: Double, val target2: Double,
+    val emergencyExitDate: String? = null
 )
 data class FundCloseObservation(val date: String, val close: Double)
 internal data class FundSignalOutcome(
     val horizon: Int, val observedDays: Int, val lastDate: String?,
     val entry1Date: String?, val entry2Date: String?, val stopDate: String?,
     val target1Date: String?, val target2Date: String?, val expiredDate: String?,
-    val status: String, val profitUnits: Double?, val returnPercent: Double?
+    val status: String, val profitUnits: Double?, val returnPercent: Double?,
+    val emergencyExitDate: String? = null
 )
 
 internal object FundSignalEvaluator {
@@ -35,7 +37,7 @@ internal object FundSignalEvaluator {
         listOf(1, 3, 5, 10).map { horizon ->
             if (observations.isEmpty()) {
                 FundSignalOutcome(horizon, 0, null, null, null, null, null, null, null,
-                    "داده تاریخی پس از سیگنال موجود نیست", null, null)
+                    "داده تاریخی پس از سیگنال موجود نیست", null, null, signal.emergencyExitDate)
             } else {
                 val window = observations.take(horizon)
                 val sim = simulate(signal, window)
@@ -43,7 +45,7 @@ internal object FundSignalEvaluator {
                 val profit = sim.cash + sim.units * last.close - 10.0
                 FundSignalOutcome(horizon, window.size, last.date, sim.entry1, sim.entry2,
                     sim.stop, sim.target1, sim.target2, sim.expired, sim.status,
-                    profit, profit / 10.0 * 100.0)
+                    profit, profit / 10.0 * 100.0, signal.emergencyExitDate)
             }
         }
 
@@ -51,7 +53,7 @@ internal object FundSignalEvaluator {
     private data class Sim(
         val cash: Double, val units: Double, val entry1: String?, val entry2: String?,
         val stop: String?, val target1: String?, val target2: String?,
-        val expired: String?, val status: String
+        val expired: String?, val status: String, val emergencyExit: String?
     )
 
     private fun simulate(s: FundSignalSnapshot, rows: List<FundCloseObservation>): Sim {
@@ -64,6 +66,7 @@ internal object FundSignalEvaluator {
         var t1: String? = null
         var t2: String? = null
         var expired: String? = null
+        var emergencyExit: String? = null
         var status = "در انتظار ورود"
         var done = false
 
@@ -84,6 +87,19 @@ internal object FundSignalEvaluator {
                 units = 0.0
                 stop = row.date
                 status = "حد ضرر فعال شد"
+                done = true
+                break
+            }
+            // Emergency exit is applied at that session's closing price, after stop-loss priority.
+            if (s.emergencyExitDate == row.date) {
+                emergencyExit = row.date
+                if (units > 0.0) {
+                    cash += units * p
+                    units = 0.0
+                    status = "خروج اضطراری / تغییر روند فعال شد؛ باقی‌مانده در قیمت پایانی فروخته شد"
+                } else {
+                    status = "سیگنال خروج اضطراری صادر شد؛ موقعیت بازی برای فروش وجود نداشت"
+                }
                 done = true
                 break
             }
@@ -129,7 +145,7 @@ internal object FundSignalEvaluator {
         } else if (!done && e1 == null) {
             status = "در انتظار ورود؛ هیچ نقطه ورودی فعال نشده"
         }
-        return Sim(cash, units, e1, e2, stop, t1, t2, expired, status)
+        return Sim(cash, units, e1, e2, stop, t1, t2, expired, status, emergencyExit)
     }
 }
 
@@ -145,7 +161,8 @@ internal class FundSignalTrackerStore(context: Context) {
                     o.optString("insCode"), o.optString("signalDate"),
                     o.optDouble("signalPrice", Double.NaN), o.optDouble("entry1", Double.NaN),
                     o.optDouble("entry2", Double.NaN), o.optDouble("stopLoss", Double.NaN),
-                    o.optDouble("target1", Double.NaN), o.optDouble("target2", Double.NaN))
+                    o.optDouble("target1", Double.NaN), o.optDouble("target2", Double.NaN),
+                    o.optString("emergencyExitDate").takeIf { it.matches(Regex("\\d{8}")) })
                     .takeIf { it.id.isNotBlank() && it.insCode.isNotBlank() &&
                         it.signalDate.matches(Regex("\\d{8}")) &&
                         listOf(it.signalPrice, it.entry1, it.entry2, it.stopLoss, it.target1, it.target2)
@@ -154,20 +171,40 @@ internal class FundSignalTrackerStore(context: Context) {
         } catch (_: Exception) { emptyList() }
     }
 
+    @Synchronized fun recordEmergencyExit(insCode: String, date: String): Int {
+        if (insCode.isBlank() || !date.matches(Regex("\\d{8}"))) return 0
+        val old = all()
+        var changed = 0
+        val updated = old.map { signal ->
+            if (signal.insCode == insCode && signal.emergencyExitDate == null &&
+                signal.signalDate < date) {
+                changed++
+                signal.copy(emergencyExitDate = date)
+            } else signal
+        }
+        if (changed > 0) save(updated)
+        return changed
+    }
+
     @Synchronized fun addIfNew(s: FundSignalSnapshot): Boolean {
         val old = all()
         if (old.any { it.id == s.id }) return false
+        save(old + s)
+        return true
+    }
+
+    @Synchronized private fun save(signals: List<FundSignalSnapshot>) {
         val a = JSONArray()
-        (old + s).forEach { x ->
+        signals.forEach { x ->
             a.put(JSONObject().apply {
                 put("id", x.id); put("fundName", x.fundName); put("insCode", x.insCode)
                 put("signalDate", x.signalDate); put("signalPrice", x.signalPrice)
                 put("entry1", x.entry1); put("entry2", x.entry2); put("stopLoss", x.stopLoss)
                 put("target1", x.target1); put("target2", x.target2)
+                if (x.emergencyExitDate != null) put("emergencyExitDate", x.emergencyExitDate)
             })
         }
         prefs.edit().putString("signals", a.toString()).apply()
-        return true
     }
 }
 
@@ -222,6 +259,10 @@ class GoldFundSignalTrackerActivity : Activity() {
                 c.addView(label("حد ضرر: ${fmt(s.stopLoss)} — ${level(latest.stopDate, observations.isNotEmpty())}", 12, true))
                 c.addView(label("فروش اول: ${fmt(s.target1)} — ${level(latest.target1Date, observations.isNotEmpty())}", 12, true))
                 c.addView(label("فروش دوم: ${fmt(s.target2)} — ${level(latest.target2Date, observations.isNotEmpty())}", 12, true))
+                c.addView(label(
+                    "خروج اضطراری / تغییر روند: ${s.emergencyExitDate?.let { "صادر شد: ${dateText(it)}" } ?: "فعلاً فعال نشده"}",
+                    12, true
+                ))
                 c.addView(label("برآیند در افق‌های ارزیابی", 14, true))
                 outcomes.forEach { o ->
                     val text = if (o.profitUnits == null || o.returnPercent == null) {
