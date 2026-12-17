@@ -136,6 +136,39 @@ class GoldFundHistoryStore(context: Context) :
         return (latest / prior - 1.0) * 100.0
     }
 
+    /** Latest valid closing-price date stored for this fund (Gregorian YYYYMMDD). */
+    fun latestClosingDate(insCode: String): String? {
+        readableDatabase.rawQuery(
+            "SELECT MAX(trade_date) FROM daily_history WHERE ins_code = ? AND close_toman > 0",
+            arrayOf(insCode)
+        ).use { cursor ->
+            return if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+        }
+    }
+
+    /** Daily closes strictly after the signal date, oldest first, for forward evaluation. */
+    fun closingObservationsAfter(
+        insCode: String,
+        signalDate: String,
+        limit: Int = 10
+    ): List<FundCloseObservation> {
+        val result = mutableListOf<FundCloseObservation>()
+        if (insCode.isBlank() || !signalDate.matches(Regex("\\d{8}"))) return result
+        readableDatabase.rawQuery(
+            """
+            SELECT trade_date, close_toman FROM daily_history
+            WHERE ins_code = ? AND trade_date > ? AND close_toman > 0
+            ORDER BY trade_date ASC LIMIT ?
+            """.trimIndent(),
+            arrayOf(insCode, signalDate, limit.coerceIn(1, 60).toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result.add(FundCloseObservation(cursor.getString(0), cursor.getDouble(1)))
+            }
+        }
+        return result
+    }
+
     fun percentile60(insCode: String): Double? {
         val points = latestPremiums(insCode, 60)
         if (points.size < 60) return null
