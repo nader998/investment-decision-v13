@@ -95,7 +95,7 @@ def bourseeye_history(session, fund_id, label):
     href = None
     for a in listing_soup.select("a[href]"):
         candidate = a.get("href", "")
-        m = re.search(r"/funds/(\\d+)/([^/?#]+)", candidate)
+        m = re.search(r"/funds/(\d+)/([^/?#]+)", candidate)
         if m and m.group(1) == str(fund_id):
             href = candidate if candidate.startswith("http") else BASE + candidate
             break
