@@ -689,6 +689,7 @@ class GoldFundStrategyActivity : Activity() {
         val firstBuyName = buyCandidates.getOrNull(0)?.fund?.name
         val secondBuyName = buyCandidates.getOrNull(1)?.fund?.name
         recordBuySignals(buyCandidates)
+        recordEmergencyExitSignals(scored.filter { it.action == "نامزد بررسی فروش/خروج" })
         val buyBudgetPerFund = 200_000_000.0
         val secondBudgetPerFund = 100_000_000.0
 
@@ -811,6 +812,29 @@ class GoldFundStrategyActivity : Activity() {
             13, false
         ))
         resultArea.addView(allocation, matchWrap())
+    }
+
+    /** Record a trend-change/exit classification against previously recorded buy signals. */
+    private fun recordEmergencyExitSignals(candidates: List<ScoredFund>) {
+        if (candidates.isEmpty()) return
+        val history = GoldFundHistoryStore(this)
+        val store = FundSignalTrackerStore(this)
+        var updated = 0
+        candidates.forEach { item ->
+            val fund = item.fund
+            val code = fund.insCode?.takeIf { it.isNotBlank() } ?: return@forEach
+            val exitDate = Regex("\\d{8}").find(fund.asOf)?.value
+                ?: history.latestClosingDate(code)
+                ?: return@forEach
+            updated += store.recordEmergencyExit(code, exitDate)
+        }
+        if (updated > 0) {
+            Toast.makeText(
+                this,
+                "خروج اضطراری برای $updated سیگنال خرید قبلی ثبت شد.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     /** Persist an immutable snapshot when a buy signal is issued. */
