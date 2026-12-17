@@ -1,0 +1,275 @@
+package com.example.investmentdecision
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.min
+
+internal data class FundSignalSnapshot(
+    val id: String, val fundName: String, val insCode: String, val signalDate: String,
+    val signalPrice: Double, val entry1: Double, val entry2: Double,
+    val stopLoss: Double, val target1: Double, val target2: Double
+)
+internal data class FundCloseObservation(val date: String, val close: Double)
+internal data class FundSignalOutcome(
+    val horizon: Int, val observedDays: Int, val lastDate: String?,
+    val entry1Date: String?, val entry2Date: String?, val stopDate: String?,
+    val target1Date: String?, val target2Date: String?, val expiredDate: String?,
+    val status: String, val profitUnits: Double?, val returnPercent: Double?
+)
+
+internal object FundSignalEvaluator {
+    fun evaluate(signal: FundSignalSnapshot, observations: List<FundCloseObservation>) =
+        listOf(1, 3, 5, 10).map { horizon ->
+            if (observations.isEmpty()) {
+                FundSignalOutcome(horizon, 0, null, null, null, null, null, null, null,
+                    "داده تاریخی پس از سیگنال موجود نیست", null, null)
+            } else {
+                val window = observations.take(horizon)
+                val sim = simulate(signal, window)
+                val last = window.last()
+                val profit = sim.first + sim.second * last.close - 10.0
+                FundSignalOutcome(horizon, window.size, last.date, sim.entry1, sim.entry2,
+                    sim.stop, sim.target1, sim.target2, sim.expired, sim.status,
+                    profit, profit / 10.0 * 100.0)
+            }
+        }
+
+    // Returns: cash balance, remaining units, event dates and status.
+    private data class Sim(
+        val cash: Double, val units: Double, val entry1: String?, val entry2: String?,
+        val stop: String?, val target1: String?, val target2: String?,
+        val expired: String?, val status: String
+    )
+
+    private fun simulate(s: FundSignalSnapshot, rows: List<FundCloseObservation>): Sim {
+        var cash = 10.0
+        var units = 0.0
+        var totalBought = 0.0
+        var e1: String? = null
+        var e2: String? = null
+        var stop: String? = null
+        var t1: String? = null
+        var t2: String? = null
+        var expired: String? = null
+        var status = "در انتظار ورود"
+        var done = false
+
+        for (row in rows) {
+            val p = row.close
+            if (!p.isFinite() || p <= 0.0) continue
+
+            // If price has already closed below stop before entry, do not invent a buy.
+            if (e1 == null && p <= s.stopLoss) {
+                expired = row.date
+                status = "بدون معامله؛ قیمت از حد ضرر عبور کرد"
+                done = true
+                break
+            }
+            // Conservative ordering: stop is checked before any further action.
+            if (units > 0.0 && p <= s.stopLoss) {
+                cash += units * s.stopLoss
+                units = 0.0
+                stop = row.date
+                status = "حد ضرر فعال شد"
+                done = true
+                break
+            }
+
+            if (!done && e1 == null && p <= s.entry1) {
+                val q = 5.0 / s.entry1
+                units += q
+                totalBought += q
+                cash -= 5.0
+                e1 = row.date
+                status = "ورود اول فعال شد؛ معامله باز"
+            }
+            // Do not activate a later entry after a partial exit.
+            if (!done && e1 != null && e2 == null && t1 == null &&
+                p <= s.entry2 && p > s.stopLoss) {
+                val q = 5.0 / s.entry2
+                units += q
+                totalBought += q
+                cash -= 5.0
+                e2 = row.date
+                status = "هر دو ورود فعال شدند؛ معامله باز"
+            }
+            if (!done && units > 0.0 && t1 == null && p >= s.target1) {
+                val q = min(units, totalBought * 0.5)
+                cash += q * s.target1
+                units -= q
+                t1 = row.date
+                status = "فروش اول فعال شد؛ نصف مقدار فروخته شد"
+            }
+            if (!done && units > 0.0 && t1 != null && p >= s.target2) {
+                cash += units * s.target2
+                units = 0.0
+                t2 = row.date
+                status = "فروش دوم فعال شد؛ معامله بسته شد"
+                done = true
+                break
+            }
+        }
+        if (!done && units > 0.0) {
+            status = if (t1 != null) "فروش اول انجام شده؛ باقی‌مانده باز و ارزش‌گذاری روزانه"
+                else if (e2 != null) "هر دو ورود فعال؛ معامله باز و ارزش‌گذاری روزانه"
+                else "ورود اول فعال؛ معامله باز و ارزش‌گذاری روزانه"
+        } else if (!done && e1 == null) {
+            status = "در انتظار ورود؛ هیچ نقطه ورودی فعال نشده"
+        }
+        return Sim(cash, units, e1, e2, stop, t1, t2, expired, status)
+    }
+}
+
+internal class FundSignalTrackerStore(context: Context) {
+    private val prefs = context.getSharedPreferences("gold_fund_signal_tracker", Context.MODE_PRIVATE)
+    @Synchronized fun all(): List<FundSignalSnapshot> {
+        val raw = prefs.getString("signals", null) ?: return emptyList()
+        return try {
+            val a = JSONArray(raw)
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                FundSignalSnapshot(o.optString("id"), o.optString("fundName"),
+                    o.optString("insCode"), o.optString("signalDate"),
+                    o.optDouble("signalPrice", Double.NaN), o.optDouble("entry1", Double.NaN),
+                    o.optDouble("entry2", Double.NaN), o.optDouble("stopLoss", Double.NaN),
+                    o.optDouble("target1", Double.NaN), o.optDouble("target2", Double.NaN))
+                    .takeIf { it.id.isNotBlank() && it.insCode.isNotBlank() &&
+                        it.signalDate.matches(Regex("\\d{8}")) &&
+                        listOf(it.signalPrice, it.entry1, it.entry2, it.stopLoss, it.target1, it.target2)
+                            .all { n -> n.isFinite() && n > 0.0 } }
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    @Synchronized fun addIfNew(s: FundSignalSnapshot): Boolean {
+        val old = all()
+        if (old.any { it.id == s.id }) return false
+        val a = JSONArray()
+        (old + s).forEach { x ->
+            a.put(JSONObject().apply {
+                put("id", x.id); put("fundName", x.fundName); put("insCode", x.insCode)
+                put("signalDate", x.signalDate); put("signalPrice", x.signalPrice)
+                put("entry1", x.entry1); put("entry2", x.entry2); put("stopLoss", x.stopLoss)
+                put("target1", x.target1); put("target2", x.target2)
+            })
+        }
+        prefs.edit().putString("signals", a.toString()).apply()
+        return true
+    }
+}
+
+class GoldFundSignalTrackerActivity : Activity() {
+    private val ink = Color.rgb(30, 41, 59)
+    private val muted = Color.rgb(100, 116, 139)
+    private val green = Color.rgb(22, 120, 75)
+    private val red = Color.rgb(185, 55, 55)
+    private val pageColor = Color.rgb(243, 246, 250)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = pageColor
+        window.navigationBarColor = pageColor
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(16), dp(16), dp(16), dp(28))
+            setBackgroundColor(pageColor)
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
+        page.addView(label("ارزیابی عملکرد واقعی سیگنال‌های خرید", 21, true, Gravity.CENTER))
+        page.addView(label(
+            "مبنای ارزیابی، قیمت پایانی روزانه است. اگر قیمت پایانی به سطح ورود یا خروج برسد، سفارش فرضی در همان سطح انجام‌شده محسوب می‌شود. سرمایه هر سیگنال ۱۰ واحد فرضی است: ۵ واحد برای هر ورود. در فروش اول نصف مقدار خریداری‌شده و در فروش دوم باقی‌مانده فروخته می‌شود. سود و زیان ناخالص و پیش از کارمزد و لغزش قیمت است.",
+            12, false
+        ))
+        page.addView(label(
+            "تاریخچه High/Low درون‌روزی در این ارزیابی استفاده نمی‌شود؛ بنابراین لمس درون‌روزی ادعا نمی‌شود. در افق‌های ناقص، آخرین قیمت پایانی موجود مبنای ارزش‌گذاری است.",
+            12, false
+        ))
+
+        val signals = FundSignalTrackerStore(this).all().sortedByDescending { it.signalDate }
+        if (signals.isEmpty()) {
+            page.addView(card().apply {
+                addView(label("هنوز سیگنال خریدی برای ارزیابی ثبت نشده است.", 15, true))
+                addView(label("پس از دریافت داده خودکار و اجرای تحلیل، نامزدهای خرید دارای سطوح معتبر در این صفحه ثبت می‌شوند.", 12, false))
+            })
+        } else {
+            val history = GoldFundHistoryStore(this)
+            signals.forEachIndexed { index, s ->
+                val observations = history.closingObservationsAfter(s.insCode, s.signalDate, 10)
+                val outcomes = FundSignalEvaluator.evaluate(s, observations)
+                val latest = outcomes.last()
+                val c = card()
+                c.addView(label("${index + 1}. ${s.fundName}", 16, true))
+                c.addView(label("تاریخ سیگنال: ${dateText(s.signalDate)} | قیمت زمان سیگنال: ${fmt(s.signalPrice)} تومان", 12, false))
+                c.addView(label("ورود اول: ${fmt(s.entry1)} — ${level(latest.entry1Date)}", 12, true))
+                c.addView(label("ورود دوم: ${fmt(s.entry2)} — ${level(latest.entry2Date)}", 12, true))
+                c.addView(label("حد ضرر: ${fmt(s.stopLoss)} — ${level(latest.stopDate)}", 12, true))
+                c.addView(label("فروش اول: ${fmt(s.target1)} — ${level(latest.target1Date)}", 12, true))
+                c.addView(label("فروش دوم: ${fmt(s.target2)} — ${level(latest.target2Date)}", 12, true))
+                c.addView(label("برآیند در افق‌های ارزیابی", 14, true))
+                outcomes.forEach { o ->
+                    val text = if (o.profitUnits == null || o.returnPercent == null) {
+                        "${o.horizon} روزه: داده موجود نیست"
+                    } else {
+                        val suffix = if (o.observedDays < o.horizon)
+                            " (آخرین داده: روز ${o.observedDays} از ${o.horizon})" else ""
+                        "${o.horizon} روزه${suffix}: ${signed(o.profitUnits)} واحد | ${signed(o.returnPercent)}٪ | ${o.status}"
+                    }
+                    c.addView(label(text, 12, true).apply {
+                        setTextColor(when {
+                            o.profitUnits == null -> muted
+                            o.profitUnits > 0.0000001 -> green
+                            o.profitUnits < -0.0000001 -> red
+                            else -> ink
+                        })
+                    })
+                }
+                c.addView(label(
+                    "درصد بازده بر مبنای کل ۱۰ واحد سرمایه تخصیص‌یافته محاسبه شده است؛ وجه استفاده‌نشده نقد باقی می‌ماند.",
+                    11, false
+                ))
+                page.addView(c)
+            }
+        }
+        page.addView(Button(this).apply { text = "بازگشت"; isAllCaps = false; setOnClickListener { finish() } }, matchWrap())
+        setContentView(scroll)
+    }
+
+    private fun level(date: String?) = date?.let { "فعال شد: ${dateText(it)}" } ?: "فعلاً فعال نشده"
+    private fun dateText(v: String) = if (v.length == 8) "${v.substring(0,4)}/${v.substring(4,6)}/${v.substring(6,8)}" else v
+    private fun signed(v: Double) = (if (v > 0.0000001) "+" else "") + fmt(v)
+    private fun fmt(v: Double) = NumberFormat.getNumberInstance(Locale("fa", "IR"))
+        .apply { maximumFractionDigits = 3; minimumFractionDigits = 0 }.format(v)
+    private fun label(v: String, size: Int, bold: Boolean, gravityValue: Int = Gravity.START) =
+        TextView(this).apply {
+            text = v; textSize = size.toFloat(); setTextColor(ink); gravity = gravityValue
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(3), 0, dp(4))
+        }
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        setBackgroundColor(Color.WHITE)
+        layoutParams = matchWrap()
+    }
+    private fun matchWrap() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    ).apply { bottomMargin = dp(9) }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}
