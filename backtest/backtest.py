@@ -90,7 +90,18 @@ def tsetmc_instruments(session):
     return out
 
 def bourseeye_history(session, fund_id, label):
-    url = f"{BASE}/funds/{fund_id}/{requests.utils.quote(label)}/history"
+    listing = get(session, f"{BASE}/funds/gold")
+    listing_soup = BeautifulSoup(listing.text, "lxml")
+    href = None
+    for a in listing_soup.select("a[href]"):
+        candidate = a.get("href", "")
+        m = re.search(r"/funds/(\\d+)/([^/?#]+)", candidate)
+        if m and m.group(1) == str(fund_id):
+            href = candidate if candidate.startswith("http") else BASE + candidate
+            break
+    if not href:
+        raise RuntimeError("fund ID not found in current Bourseeye gold listing")
+    url = href.rstrip("/") + "/history"
     response = get(session, url)
     soup = BeautifulSoup(response.text, "lxml")
     wanted_table = None
