@@ -22,7 +22,7 @@ internal data class FundSignalSnapshot(
     val signalPrice: Double, val entry1: Double, val entry2: Double,
     val stopLoss: Double, val target1: Double, val target2: Double
 )
-internal data class FundCloseObservation(val date: String, val close: Double)
+data class FundCloseObservation(val date: String, val close: Double)
 internal data class FundSignalOutcome(
     val horizon: Int, val observedDays: Int, val lastDate: String?,
     val entry1Date: String?, val entry2Date: String?, val stopDate: String?,
@@ -40,7 +40,7 @@ internal object FundSignalEvaluator {
                 val window = observations.take(horizon)
                 val sim = simulate(signal, window)
                 val last = window.last()
-                val profit = sim.first + sim.second * last.close - 10.0
+                val profit = sim.cash + sim.units * last.close - 10.0
                 FundSignalOutcome(horizon, window.size, last.date, sim.entry1, sim.entry2,
                     sim.stop, sim.target1, sim.target2, sim.expired, sim.status,
                     profit, profit / 10.0 * 100.0)
