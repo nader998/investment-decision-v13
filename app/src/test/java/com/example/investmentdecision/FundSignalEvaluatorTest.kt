@@ -67,6 +67,39 @@ class FundSignalEvaluatorTest {
     }
 
     @Test
+    fun emergencyExitClosesRemainingUnitsAtThatDaysClosingPrice() {
+        val emergencySignal = signal().copy(emergencyExitDate = "20261203")
+        val rows = listOf(
+            FundCloseObservation("20261202", 95.0),
+            FundCloseObservation("20261203", 110.0),
+            FundCloseObservation("20261204", 126.0)
+        )
+        val result = FundSignalEvaluator.evaluate(emergencySignal, rows).last()
+        assertEquals("20261202", result.entry1Date)
+        assertEquals("20261203", result.emergencyExitDate)
+        assertNull(result.target1Date)
+        assertNull(result.target2Date)
+        assertEquals(5.0, result.returnPercent!!, 0.0001)
+        assertEquals(
+            "خروج اضطراری / تغییر روند فعال شد؛ باقی‌مانده در قیمت پایانی فروخته شد",
+            result.status
+        )
+    }
+
+    @Test
+    fun emergencyExitBeforeEntryPreventsOpeningANewPosition() {
+        val emergencySignal = signal().copy(emergencyExitDate = "20261202")
+        val rows = listOf(
+            FundCloseObservation("20261202", 95.0),
+            FundCloseObservation("20261203", 90.0)
+        )
+        val result = FundSignalEvaluator.evaluate(emergencySignal, rows).last()
+        assertNull(result.entry1Date)
+        assertEquals("20261202", result.emergencyExitDate)
+        assertEquals(0.0, result.returnPercent!!, 0.0001)
+    }
+
+    @Test
     fun stopClosesAnOpenPosition() {
         val rows = listOf(
             FundCloseObservation("20261202", 95.0),
