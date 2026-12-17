@@ -5,6 +5,8 @@ on:
   pull_request:
     branches:
       - main
+      - fix/auto-fund-data-completion
+      - feature/signal-performance-tracker-v2
   push:
     branches:
       - main
