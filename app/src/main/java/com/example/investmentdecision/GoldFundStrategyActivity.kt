@@ -823,9 +823,8 @@ class GoldFundStrategyActivity : Activity() {
         candidates.forEach { item ->
             val fund = item.fund
             val code = fund.insCode?.takeIf { it.isNotBlank() } ?: return@forEach
-            val exitDate = history.latestClosingDate(code)
-                ?: Regex("\\d{8}").find(fund.asOf)?.value
-                ?: return@forEach
+            // The exit must have a matching stored daily close for P/L calculation.
+            val exitDate = history.latestClosingDate(code) ?: return@forEach
             updated += store.recordEmergencyExit(code, exitDate)
         }
         if (updated > 0) {
