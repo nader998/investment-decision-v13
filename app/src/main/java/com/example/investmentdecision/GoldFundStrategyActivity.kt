@@ -823,8 +823,8 @@ class GoldFundStrategyActivity : Activity() {
         candidates.forEach { item ->
             val fund = item.fund
             val code = fund.insCode?.takeIf { it.isNotBlank() } ?: return@forEach
-            val exitDate = Regex("\\d{8}").find(fund.asOf)?.value
-                ?: history.latestClosingDate(code)
+            val exitDate = history.latestClosingDate(code)
+                ?: Regex("\\d{8}").find(fund.asOf)?.value
                 ?: return@forEach
             updated += store.recordEmergencyExit(code, exitDate)
         }
@@ -850,8 +850,8 @@ class GoldFundStrategyActivity : Activity() {
                 fund.price,
                 history.latestClosingPrices(code, 60)
             ) ?: return@forEach
-            val signalDate = Regex("\\d{8}").find(fund.asOf)?.value
-                ?: history.latestClosingDate(code)
+            val signalDate = history.latestClosingDate(code)
+                ?: Regex("\\d{8}").find(fund.asOf)?.value
                 ?: return@forEach
             val id = listOf(
                 code, signalDate, "gold-fund-levels-v1",
