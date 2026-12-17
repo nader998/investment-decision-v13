@@ -60,3 +60,13 @@ jobs:
           name: investment-decision-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Package source ZIP
+        run: git archive --format=zip --output investment-decision-source.zip HEAD
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: investment-decision-source
+          path: investment-decision-source.zip
+          if-no-files-found: error
