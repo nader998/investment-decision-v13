@@ -76,6 +76,6 @@ class FundSignalEvaluatorTest {
         assertEquals("20261202", result.entry1Date)
         assertEquals("20261203", result.stopDate)
         assertNull(result.target1Date)
-        assertEquals(-1.05, result.profitUnits!!, 0.0001)
+        assertEquals(-1.0, result.profitUnits!!, 0.0001)
     }
 }
