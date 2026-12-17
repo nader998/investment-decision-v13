@@ -217,11 +217,11 @@ class GoldFundSignalTrackerActivity : Activity() {
                 val c = card()
                 c.addView(label("${index + 1}. ${s.fundName}", 16, true))
                 c.addView(label("تاریخ سیگنال: ${dateText(s.signalDate)} | قیمت زمان سیگنال: ${fmt(s.signalPrice)} تومان", 12, false))
-                c.addView(label("ورود اول: ${fmt(s.entry1)} — ${level(latest.entry1Date)}", 12, true))
-                c.addView(label("ورود دوم: ${fmt(s.entry2)} — ${level(latest.entry2Date)}", 12, true))
-                c.addView(label("حد ضرر: ${fmt(s.stopLoss)} — ${level(latest.stopDate)}", 12, true))
-                c.addView(label("فروش اول: ${fmt(s.target1)} — ${level(latest.target1Date)}", 12, true))
-                c.addView(label("فروش دوم: ${fmt(s.target2)} — ${level(latest.target2Date)}", 12, true))
+                c.addView(label("ورود اول: ${fmt(s.entry1)} — ${level(latest.entry1Date, observations.isNotEmpty())}", 12, true))
+                c.addView(label("ورود دوم: ${fmt(s.entry2)} — ${level(latest.entry2Date, observations.isNotEmpty())}", 12, true))
+                c.addView(label("حد ضرر: ${fmt(s.stopLoss)} — ${level(latest.stopDate, observations.isNotEmpty())}", 12, true))
+                c.addView(label("فروش اول: ${fmt(s.target1)} — ${level(latest.target1Date, observations.isNotEmpty())}", 12, true))
+                c.addView(label("فروش دوم: ${fmt(s.target2)} — ${level(latest.target2Date, observations.isNotEmpty())}", 12, true))
                 c.addView(label("برآیند در افق‌های ارزیابی", 14, true))
                 outcomes.forEach { o ->
                     val text = if (o.profitUnits == null || o.returnPercent == null) {
@@ -251,7 +251,11 @@ class GoldFundSignalTrackerActivity : Activity() {
         setContentView(scroll)
     }
 
-    private fun level(date: String?) = date?.let { "فعال شد: ${dateText(it)}" } ?: "فعلاً فعال نشده"
+    private fun level(date: String?, hasHistory: Boolean): String = when {
+        date != null -> "فعال شد: ${dateText(date)}"
+        !hasHistory -> "داده‌ای برای بررسی موجود نیست"
+        else -> "تا آخرین داده، فعلاً فعال نشده"
+    }
     private fun dateText(v: String) = if (v.length == 8) "${v.substring(0,4)}/${v.substring(4,6)}/${v.substring(6,8)}" else v
     private fun signed(v: Double) = (if (v > 0.0000001) "+" else "") + fmt(v)
     private fun fmt(v: Double) = NumberFormat.getNumberInstance(Locale("fa", "IR"))
