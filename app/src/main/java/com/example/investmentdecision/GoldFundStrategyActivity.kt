@@ -826,7 +826,7 @@ class GoldFundStrategyActivity : Activity() {
                 fund.price,
                 history.latestClosingPrices(code, 60)
             ) ?: return@forEach
-            val signalDate = Regex("\\\\d{8}").find(fund.asOf)?.value
+            val signalDate = Regex("\\d{8}").find(fund.asOf)?.value
                 ?: history.latestClosingDate(code)
                 ?: return@forEach
             val id = listOf(
