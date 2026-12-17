@@ -218,6 +218,17 @@ class GoldFundStrategyActivity : Activity() {
             setOnClickListener { analyze() }
         }, matchWrap())
 
+        page.addView(Button(this).apply {
+            text = "ارزیابی عملکرد واقعی سیگنال‌های خرید"
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(blue)
+            setOnClickListener {
+                startActivity(Intent(this@GoldFundStrategyActivity, GoldFundSignalTrackerActivity::class.java))
+            }
+        }, matchWrap())
+
         resultArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -677,6 +688,7 @@ class GoldFundStrategyActivity : Activity() {
         val buyCandidates = scored.filter { it.action == "نامزد بررسی خرید" }
         val firstBuyName = buyCandidates.getOrNull(0)?.fund?.name
         val secondBuyName = buyCandidates.getOrNull(1)?.fund?.name
+        recordBuySignals(buyCandidates)
         val buyBudgetPerFund = 200_000_000.0
         val secondBudgetPerFund = 100_000_000.0
 
@@ -799,6 +811,46 @@ class GoldFundStrategyActivity : Activity() {
             13, false
         ))
         resultArea.addView(allocation, matchWrap())
+    }
+
+    /** Persist an immutable snapshot when a buy signal is issued. */
+    private fun recordBuySignals(candidates: List<ScoredFund>) {
+        if (candidates.isEmpty()) return
+        val history = GoldFundHistoryStore(this)
+        val store = FundSignalTrackerStore(this)
+        var added = 0
+        candidates.forEach { item ->
+            val fund = item.fund
+            val code = fund.insCode?.takeIf { it.isNotBlank() } ?: return@forEach
+            val levels = GoldFundTradeLevels.calculate(
+                fund.price,
+                history.latestClosingPrices(code, 60)
+            ) ?: return@forEach
+            val signalDate = Regex("\\\\d{8}").find(fund.asOf)?.value
+                ?: history.latestClosingDate(code)
+                ?: return@forEach
+            val id = listOf(
+                code, signalDate, "gold-fund-levels-v1",
+                levels.entry1.toString(), levels.entry2.toString(),
+                levels.stopLoss.toString(), levels.target1.toString(), levels.target2.toString()
+            ).joinToString("|")
+            val snapshot = FundSignalSnapshot(
+                id = id,
+                fundName = fund.name,
+                insCode = code,
+                signalDate = signalDate,
+                signalPrice = fund.price,
+                entry1 = levels.entry1,
+                entry2 = levels.entry2,
+                stopLoss = levels.stopLoss,
+                target1 = levels.target1,
+                target2 = levels.target2
+            )
+            if (store.addIfNew(snapshot)) added++
+        }
+        if (added > 0) {
+            Toast.makeText(this, "$added سیگنال خرید جدید برای ارزیابی ثبت شد.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun rankScores(
