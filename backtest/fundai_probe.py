@@ -45,7 +45,7 @@ def run_three_fund_market_probe(session, symbol_lookups):
     report = {
         "period": {"from": start_date, "to": end_date},
         "symbols": {},
-        "policy": "Daily prices limited to 250 rows per fund; order-book history limited to one most-recent returned trading day per fund; maximum planned charge 90 credits.",
+        "policy": "Daily prices limited to 150 rows per fund; one order-book response page on one most-recent trading day per fund; skip paid requests unless at least 90 credits remain.",
         "daily_price_total_credits": 0,
         "depth_total_credits": 0,
     }
