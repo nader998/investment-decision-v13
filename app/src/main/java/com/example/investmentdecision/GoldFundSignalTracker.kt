@@ -326,7 +326,7 @@ class GoldFundSignalTrackerActivity : Activity() {
  */
 internal object PersianDisplayFormat {
     private val datePattern = Regex("(?<!\\d)(\\d{4})[-/]?(\\d{2})[-/]?(\\d{2})(?!\\d)")
-    private val digits = NumberFormat.getIntegerInstance(Locale("fa", "IR"))
+    private val digits = NumberFormat.getIntegerInstance(Locale("fa", "IR")).apply { isGroupingUsed = false }
 
     fun dateText(value: String): String = datePattern.replace(value) { match ->
         try {
