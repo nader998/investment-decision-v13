@@ -27,10 +27,6 @@ jobs:
           cache-dependency-path: backtest/requirements.txt
       - name: Install dependencies
         run: python -m pip install -r backtest/requirements.txt
-      - name: Probe FundAI authentication and dataset catalog (no price downloads)
-        env:
-          FUNDAI_API_KEY: ${{ secrets.FUNDAI_API_KEY }}
-        run: python backtest/fundai_probe.py
       - name: Run 29-fund source audit
         run: python backtest/backtest.py --out backtest-output
       - name: Run premium-only event study
@@ -42,6 +38,31 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gold-fund-source-audit
+          path: backtest-output/
+          if-no-files-found: warn
+          retention-days: 14
+
+  fundai-three-fund-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install -r backtest/requirements.txt
+      - name: Probe three funds with bounded credit usage
+        env:
+          FUNDAI_API_KEY: ${{ secrets.FUNDAI_API_KEY }}
+        run: python backtest/fundai_probe.py
+      - name: Upload FundAI three-fund source probe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fundai-three-fund-probe
           path: backtest-output/
           if-no-files-found: warn
           retention-days: 14
