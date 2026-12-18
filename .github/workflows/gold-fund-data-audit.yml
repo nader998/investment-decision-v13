@@ -31,6 +31,9 @@ jobs:
         run: python backtest/backtest.py --out backtest-output
       - name: Run premium-only event study
         run: python backtest/premium_event_study.py --input backtest-output/bourseeye_history.csv --out backtest-output
+      - name: Probe alternate TSETMC endpoints
+        if: always()
+        run: python backtest/tsetmc_endpoint_probe.py
       - name: Upload diagnostic files
         if: always()
         uses: actions/upload-artifact@v4
