@@ -49,7 +49,11 @@ class GoldFundAutoDataActivity : Activity() {
         val return30: Double?,
         val premiumPercentile60: Double?,
         val pairedHistoryCount: Int,
-        val historyStatus: String
+        val historyStatus: String,
+        val buyerSellerPowerRatio: Double? = null,
+        val orderBookImbalancePercent: Double? = null,
+        val intradayTradeCount: Int? = null,
+        val intradayVwapToman: Double? = null
     )
 
     private lateinit var status: TextView
@@ -320,6 +324,51 @@ class GoldFundAutoDataActivity : Activity() {
             if (buy != null && sell != null) (buy - sell) / 10.0 else null
         } catch (_: Exception) { null }
 
+        val buyerSellerPower = try {
+            val source = flowObjectForPower(insCode)
+            val buyVolume = firstNumberIgnoreCase(source, "buy_I_Volume")
+            val buyCount = firstNumberIgnoreCase(source, "buy_I_Count")
+            val sellVolume = firstNumberIgnoreCase(source, "sell_I_Volume")
+            val sellCount = firstNumberIgnoreCase(source, "sell_I_Count")
+            if (buyVolume != null && buyCount != null && sellVolume != null && sellCount != null &&
+                buyCount > 0.0 && sellCount > 0.0 && sellVolume > 0.0) {
+                (buyVolume / buyCount) / (sellVolume / sellCount)
+            } else null
+        } catch (_: Exception) { null }
+
+        val orderBookImbalance = try {
+            val root = getJson("https://cdn.tsetmc.com/api/BestLimits/$insCode")
+            val levels = findArray(root, setOf("bestLimits"))
+            var bidVolume = 0.0
+            var askVolume = 0.0
+            for (i in 0 until levels.length()) {
+                val level = levels.optJSONObject(i) ?: continue
+                bidVolume += firstNumberIgnoreCase(level, "qTitMeDem") ?: 0.0
+                askVolume += firstNumberIgnoreCase(level, "qTitMeOf") ?: 0.0
+            }
+            val total = bidVolume + askVolume
+            if (total > 0.0) (bidVolume - askVolume) / total * 100.0 else null
+        } catch (_: Exception) { null }
+
+        val intraday = try {
+            val root = getJson("https://cdn.tsetmc.com/api/Trade/GetTrade/$insCode")
+            val trades = findArray(root, setOf("trade", "tradeHistory"))
+            var volume = 0.0
+            var value = 0.0
+            var count = 0
+            for (i in 0 until trades.length()) {
+                val trade = trades.optJSONObject(i) ?: continue
+                val price = firstNumberIgnoreCase(trade, "pTran") ?: continue
+                val qty = firstNumberIgnoreCase(trade, "qTitTran") ?: continue
+                if (price > 0.0 && qty > 0.0) {
+                    value += price * qty
+                    volume += qty
+                    count++
+                }
+            }
+            if (count > 0 && volume > 0.0) Pair(count, value / volume / 10.0) else null
+        } catch (_: Exception) { null }
+
         val spread = try {
             fun calculateSpread(levels: JSONArray, latestSnapshotOnly: Boolean): Double? {
                 if (levels.length() == 0) return null
@@ -370,8 +419,14 @@ class GoldFundAutoDataActivity : Activity() {
         return Quote(
             symbol, name, insCode, date, marketPrice, nav, tradeValue, netRealFlow, spread,
             historyMetrics.return5, historyMetrics.return15, historyMetrics.return30,
-            historyMetrics.percentile60, historyMetrics.pairedCount, historyMetrics.status
+            historyMetrics.percentile60, historyMetrics.pairedCount, historyMetrics.status,
+            buyerSellerPower, orderBookImbalance, intraday?.first, intraday?.second
         )
+    }
+
+    private fun flowObjectForPower(insCode: String): JSONObject {
+        val root = getJson("https://cdn.tsetmc.com/api/ClientType/GetClientType/$insCode/1/0")
+        return findObject(root, "clientType") ?: root
     }
 
     private data class HistoryMetrics(
@@ -909,6 +964,10 @@ class GoldFundAutoDataActivity : Activity() {
                 put("premiumPercentile60", q.premiumPercentile60 ?: JSONObject.NULL)
                 put("pairedHistoryCount", q.pairedHistoryCount)
                 put("historyStatus", q.historyStatus)
+                put("buyerSellerPowerRatio", q.buyerSellerPowerRatio ?: JSONObject.NULL)
+                put("orderBookImbalancePercent", q.orderBookImbalancePercent ?: JSONObject.NULL)
+                put("intradayTradeCount", q.intradayTradeCount ?: JSONObject.NULL)
+                put("intradayVwapToman", q.intradayVwapToman ?: JSONObject.NULL)
             })
         }
         cachePrefs.edit().putString("last_quotes", array.toString())
@@ -927,7 +986,10 @@ class GoldFundAutoDataActivity : Activity() {
                     o.optString("date"), n("marketPriceToman"), n("navToman"),
                     n("tradeValueToman"), n("netRealFlowToman"), n("spreadPercent"),
                     n("return5"), n("return15"), n("return30"), n("premiumPercentile60"),
-                    o.optInt("pairedHistoryCount", 0), o.optString("historyStatus", "وضعیت تاریخچه نامشخص"))
+                    o.optInt("pairedHistoryCount", 0), o.optString("historyStatus", "وضعیت تاریخچه نامشخص"),
+                    n("buyerSellerPowerRatio"), n("orderBookImbalancePercent"),
+                    if (o.isNull("intradayTradeCount")) null else o.optInt("intradayTradeCount"),
+                    n("intradayVwapToman"))
             }
         } catch (_: Exception) { emptyList() }
     }
@@ -972,6 +1034,9 @@ class GoldFundAutoDataActivity : Activity() {
         card.addView(text("ارزش معاملات روز: ${money(q.tradeValueToman)} تومان", 12, false))
         card.addView(text("خالص خرید حقیقی: ${money(q.netRealFlowToman)} تومان (خرید حقیقی منهای فروش حقیقی)", 12, false))
         card.addView(text("اختلاف بهترین خرید و فروش: ${fmtOrMissing(q.spreadPercent)}٪", 12, false))
+        card.addView(text("قدرت خریدار به فروشنده حقیقی (سرانه حجم): ${q.buyerSellerPowerRatio?.let { fmt(it) + " برابر" } ?: "داده پیدا نشد"}", 12, false))
+        card.addView(text("عدم‌تعادل حجم ۵ سطح سفارش (خرید منهای فروش): ${q.orderBookImbalancePercent?.let { fmt(it) + "٪" } ?: "داده پیدا نشد"}", 12, false))
+        card.addView(text("معاملات درون‌روزی: ${q.intradayTradeCount?.toString() ?: "داده پیدا نشد"} | VWAP: ${money(q.intradayVwapToman)} تومان", 12, false))
         card.addView(text(
             "بازده NAV در ۵/۱۵/۳۰ روز معاملاتی: ${fmtOrMissing(q.return5)}٪ / ${fmtOrMissing(q.return15)}٪ / ${fmtOrMissing(q.return30)}٪",
             12, true
