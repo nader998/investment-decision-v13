@@ -288,9 +288,9 @@ class GoldFundStrategyActivity : Activity() {
                     setOnClickListener {
                         nameInput.setText(name)
                         asOfInput.setText(date)
-                        priceInput.setText(if (price.isFinite() && price > 0.0) price.toString() else "")
-                        navInput.setText(if (nav.isFinite() && nav > 0.0) nav.toString() else "")
-                        volumeInput.setText(if (volume.isFinite() && volume >= 0.0) volume.toString() else "")
+                        priceInput.setText(if (price.isFinite() && price > 0.0) fmtPrice(price) else "")
+                        navInput.setText(if (nav.isFinite() && nav > 0.0) fmtPrice(nav) else "")
+                        volumeInput.setText(if (volume.isFinite() && volume >= 0.0) fmtPrice(volume) else "")
                         spreadInput.setText(if (spread.isFinite() && spread >= 0.0) spread.toString() else "")
                         val r5 = item.optDouble("return5", Double.NaN)
                         val r15 = item.optDouble("return15", Double.NaN)
@@ -920,7 +920,7 @@ class GoldFundStrategyActivity : Activity() {
 
             row.addView(label(
                 if (fund.dataComplete) {
-                    "${fund.name} | ${PersianDisplayFormat.dateText(fund.asOf)} | حباب ${fmt(fund.premium)}٪ | درصدک ${fmt(fund.premiumPercentile)} | خالص خرید حقیقی ${fund.netRealFlowToman?.let { fmt(it) + " تومان" } ?: "ناموجود"}"
+                    "${fund.name} | ${PersianDisplayFormat.dateText(fund.asOf)} | حباب ${fmt(fund.premium)}٪ | درصدک ${fmt(fund.premiumPercentile)} | خالص خرید حقیقی ${fund.netRealFlowToman?.let { fmtPrice(it) + " تومان" } ?: "ناموجود"}"
                 } else {
                     "${fund.name} | ${PersianDisplayFormat.dateText(fund.asOf)} | داده ناقص؛ فعلاً بدون رتبه و سیگنال"
                 },
