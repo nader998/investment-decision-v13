@@ -17,7 +17,7 @@ S = requests.Session()
 S.headers.update({"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
                   "Accept":"application/json,text/html,*/*","Referer":"https://www.tsetmc.com/"})
 def get_json(url):
-    r=S.get(url,timeout=25); r.raise_for_status(); return r.json()
+    r=S.get(url,timeout=(4,8)); r.raise_for_status(); return r.json()
 def digits(s):
     return str(s).translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩","01234567890123456789"))
 def jalali_to_gregorian(jy,jm,jd):
@@ -76,7 +76,7 @@ def prices(ins):
     return out
 def navs(fid):
     url=f"https://bourseeye.com/funds/{fid}/history"
-    r=S.get(url,timeout=30); r.raise_for_status()
+    r=S.get(url,timeout=(4,8)); r.raise_for_status()
     soup=BeautifulSoup(r.text,"html.parser")
     for table in soup.select("table"):
         rows=table.select("tr")
@@ -111,6 +111,7 @@ def main():
     Path("output").mkdir(exist_ok=True)
     cov=[]; sigs=[]
     for name,fid in FUNDS:
+        print(f"START {name}",flush=True)
         row={"fund":name,"bourseeye_id":fid,"status":"","paired":0,"signals":0}
         try:
             ins=get_inscode(name)
