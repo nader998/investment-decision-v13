@@ -13,7 +13,7 @@ FROM_DATE, TO_DATE = "2026-03-21", "2026-12-16"
 MAX_ROWS_PER_SYMBOL = 181
 MAX_TOTAL_CREDITS = 190
 ESTIMATED_PER_SYMBOL = 19
-TRANS = str.maketrans("يىك", "یک")
+TRANS = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک"})
 
 def norm(value):
     value = str(value or "").translate(TRANS).replace("\u200c", "").replace(" ", "")
