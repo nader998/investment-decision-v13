@@ -1,4 +1,4 @@
-name: Historical gold fund replay (test only) - Bourseeye source
+name: Historical gold fund replay with PnL (test only) - Bourseeye source
 on:
   push:
     branches:
