@@ -8,11 +8,12 @@ BASE = "https://fundai.ir/api/data/v1"
 KEY = os.environ.get("FUNDAI_API_KEY", "").strip()
 OUT = Path("backtest-output")
 OUT.mkdir(exist_ok=True)
+# Ten verified symbols from the current Bourseeye paired-coverage audit; excludes عیار، آتش، کهربا.
 SYMBOLS = ["مثقال", "گوهر", "ریتون", "امرالد", "آلتون", "گلدا", "رزترنج", "زمرد", "جواهر", "جامطلا"]
 FROM_DATE, TO_DATE = "2026-03-21", "2026-12-16"
-MAX_ROWS_PER_SYMBOL = 181
-MAX_TOTAL_CREDITS = 190
-ESTIMATED_PER_SYMBOL = 19
+MAX_ROWS_PER_SYMBOL = 150
+MAX_TOTAL_CREDITS = 150
+ESTIMATED_PER_SYMBOL = 15
 TRANS = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک"})
 
 def norm(value):
