@@ -1,4 +1,5 @@
 name: Build Android Release APK
+# Rebuild after Persian display formatting updates.
 
 on:
   workflow_dispatch:
