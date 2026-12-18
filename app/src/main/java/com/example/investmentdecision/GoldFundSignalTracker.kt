@@ -340,13 +340,34 @@ internal object PersianDisplayFormat {
                 clear()
                 set(year, month - 1, day, 12, 0, 0)
             }
-            val persian = android.icu.util.PersianCalendar(Locale("fa", "IR")).apply {
-                timeZone = android.icu.util.TimeZone.getTimeZone("UTC")
-                timeInMillis = gregorian.timeInMillis
+            val gy = gregorian.get(java.util.Calendar.YEAR)
+            val gm = gregorian.get(java.util.Calendar.MONTH) + 1
+            val gd = gregorian.get(java.util.Calendar.DAY_OF_MONTH)
+            val gMonthDays = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
+            val gy2 = if (gm > 2) gy + 1 else gy
+            var days = 355666 + 365 * gy +
+                (gy2 + 3) / 4 - (gy2 + 99) / 100 + (gy2 + 399) / 400 +
+                gMonthDays[gm - 1] + gd
+            var jy = -1595 + 33 * (days / 12053)
+            days %= 12053
+            jy += 4 * (days / 1461)
+            days %= 1461
+            if (days > 365) {
+                jy += (days - 1) / 365
+                days = (days - 1) % 365
             }
-            "${digits.format(persian.get(android.icu.util.Calendar.YEAR))}/" +
-                "${digits.format(persian.get(android.icu.util.Calendar.MONTH) + 1).padStart(2, '۰')}/" +
-                "${digits.format(persian.get(android.icu.util.Calendar.DAY_OF_MONTH)).padStart(2, '۰')}"
+            val jm: Int
+            val jd: Int
+            if (days < 186) {
+                jm = 1 + days / 31
+                jd = 1 + days % 31
+            } else {
+                jm = 7 + (days - 186) / 30
+                jd = 1 + (days - 186) % 30
+            }
+            "${digits.format(jy)}/" +
+                "${digits.format(jm).padStart(2, '۰')}/" +
+                "${digits.format(jd).padStart(2, '۰')}"
         } catch (_: Exception) {
             match.value
         }
