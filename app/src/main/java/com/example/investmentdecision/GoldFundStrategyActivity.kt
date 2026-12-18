@@ -282,7 +282,7 @@ class GoldFundStrategyActivity : Activity() {
                 val date = item.optString("date", "تاریخ نامشخص")
                 val percentile = if (insCode.isNotBlank()) history.percentile60(insCode) else null
                 val button = Button(this).apply {
-                    text = "وارد کردن ${symbol} — قیمت ${if (price.isFinite()) fmt(price) else "ناموجود"}"
+                    text = "وارد کردن ${symbol} — قیمت ${if (price.isFinite()) fmtPrice(price) else "ناموجود"}"
                     isAllCaps = false
                     textSize = 13f
                     setOnClickListener {
@@ -314,7 +314,7 @@ class GoldFundStrategyActivity : Activity() {
                 }
                 autoImportArea.addView(button, matchWrap())
                 autoImportArea.addView(label(
-                    "NAV: ${if (nav.isFinite()) fmt(nav) else "ناموجود"} تومان | تاریخچه جفت‌شده: ${history.pairedObservationCount(insCode)} از ۶۰ روز | درصدک: ${percentile?.let { fmt(it) } ?: "ناموجود"}",
+                    "NAV: ${if (nav.isFinite()) fmtPrice(nav) else "ناموجود"} تومان | تاریخچه جفت‌شده: ${history.pairedObservationCount(insCode)} از ۶۰ روز | درصدک: ${percentile?.let { fmt(it) } ?: "ناموجود"}",
                     11, false
                 ))
             }
@@ -714,7 +714,7 @@ class GoldFundStrategyActivity : Activity() {
             val c = card()
             c.addView(label("${index + 1}. ${f.name}  |  امتیاز ${fmt(item.score)} از ۱۰۰", 16, true))
             c.addView(label(
-                "زمان داده: ${f.asOf}",
+                "زمان داده: ${PersianDisplayFormat.dateText(f.asOf)}",
                 12, false
             ))
             c.addView(label(
@@ -734,7 +734,7 @@ class GoldFundStrategyActivity : Activity() {
                 12, false
             ))
             c.addView(label(
-                "خالص خرید حقیقی معاملات ثانویه: ${f.netRealFlowToman?.let { fmt(it) + " تومان" } ?: "داده پیدا نشد"} | در امتیاز لحاظ نشده",
+                "خالص خرید حقیقی معاملات ثانویه: ${f.netRealFlowToman?.let { fmtPrice(it) + " تومان" } ?: "داده پیدا نشد"} | در امتیاز لحاظ نشده",
                 12, false
             ))
             c.addView(label(item.action, 14, true).apply {
@@ -752,14 +752,14 @@ class GoldFundStrategyActivity : Activity() {
                 )
             }
             val buyLevelsText = technicalLevels?.let { levels ->
-                "سطوح مخصوص سناریوی خرید: ورود اول ${fmt(levels.entry1)}، ورود دوم ${fmt(levels.entry2)}، حد ضرر ${fmt(levels.stopLoss)}، هدف اول ${fmt(levels.target1)} و هدف دوم ${fmt(levels.target2)} تومان. این سطوح تخمینی‌اند و هنوز بک‌تست نشده‌اند."
+                "سطوح مخصوص سناریوی خرید: ورود اول ${fmtPrice(levels.entry1)}، ورود دوم ${fmtPrice(levels.entry2)}، حد ضرر ${fmtPrice(levels.stopLoss)}، هدف اول ${fmtPrice(levels.target1)} و هدف دوم ${fmtPrice(levels.target2)} تومان. این سطوح تخمینی‌اند و هنوز بک‌تست نشده‌اند."
             } ?: "سطوح ورود صادر نشد: حداقل ۲۰ قیمت پایانی معتبر یا نوسان کافی در تاریخچه موجود نیست."
             // For an exit signal, never expose buy-entry levels. Offer an immediate
             // first-stage exit at the current quote and a second stage only if the
             // 20-session resistance is above the current price.
             val exitLevelsText = technicalLevels?.let { levels ->
                 if (levels.resistance20 > f.price) {
-                    "نقطه خروج اول: قیمت فعلی ${fmt(f.price)} تومان؛ نقطه خروج دوم: مقاومت ۲۰روزه ${fmt(levels.resistance20)} تومان. این‌ها سطوح پیشنهادی خروج پله‌ای‌اند، نه تضمین اجرای سفارش."
+                    "نقطه خروج اول: قیمت فعلی ${fmtPrice(f.price)} تومان؛ نقطه خروج دوم: مقاومت ۲۰روزه ${fmtPrice(levels.resistance20)} تومان. این‌ها سطوح پیشنهادی خروج پله‌ای‌اند، نه تضمین اجرای سفارش."
                 } else {
                     "نقطه خروج: قیمت فعلی ${fmt(f.price)} تومان. مقاومت ۲۰روزه بالاتر از قیمت فعلی نیست؛ بنابراین هدف خروج دومِ بالاتر صادر نشد."
                 }
@@ -776,9 +776,9 @@ class GoldFundStrategyActivity : Activity() {
                     if (assignedBudget <= 0.0) {
                         "دستورالعمل شما: این صندوق نامزد خرید است، اما در بودجه فعلی جایگاه اول یا دوم را ندارد؛ فعلاً برای آن خرید نکنید."
                     } else if (f.price <= maxEntry) {
-                        "دستورالعمل شما: جایگاه ${if (f.name == firstBuyName) "اول" else "دوم"} خرید؛ سقف بودجه ${fmt(assignedBudget)} تومان، حدود ${NumberFormat.getNumberInstance(Locale("fa", "IR")).format(units)} واحد با قیمت فعلی. فقط سفارش محدود و حداکثر تا NAV یعنی ${fmt(maxEntry)} تومان. $buyLevelsText تا وقتی قیمت به محدوده ورود اول/دوم نرسیده خرید تعقیبی نکنید؛ پس از ورود، حد ضرر و اهداف را با داده تازه کنترل کنید. این سطوح هنوز آزمون تاریخی نشده‌اند."
+                        "دستورالعمل شما: جایگاه ${if (f.name == firstBuyName) "اول" else "دوم"} خرید؛ سقف بودجه ${fmtPrice(assignedBudget)} تومان، حدود ${NumberFormat.getNumberInstance(Locale("fa", "IR")).format(units)} واحد با قیمت فعلی. فقط سفارش محدود و حداکثر تا NAV یعنی ${fmtPrice(maxEntry)} تومان. $buyLevelsText تا وقتی قیمت به محدوده ورود اول/دوم نرسیده خرید تعقیبی نکنید؛ پس از ورود، حد ضرر و اهداف را با داده تازه کنترل کنید. این سطوح هنوز آزمون تاریخی نشده‌اند."
                     } else {
-                        "دستورالعمل شما: فعلاً خرید نکنید. قیمت بازار ${fmt(f.price)} تومان و بالاتر از NAV ${fmt(f.nav)} تومان است. این صندوق فقط نامزد است؛ تا زمانی که قیمت به NAV یا پایین‌تر نرسیده و سیگنال با داده تازه برقرار نمانده، سفارش خرید نگذارید."
+                        "دستورالعمل شما: فعلاً خرید نکنید. قیمت بازار ${fmt(f.price)} تومان و بالاتر از NAV ${fmtPrice(f.nav)} تومان است. این صندوق فقط نامزد است؛ تا زمانی که قیمت به NAV یا پایین‌تر نرسیده و سیگنال با داده تازه برقرار نمانده، سفارش خرید نگذارید."
                     }
                 }
                 "نامزد بررسی فروش/خروج" -> "دستورالعمل شما: خرید جدید را متوقف کنید. $exitLevelsText تعداد واحد و قیمت تمام‌شده دارایی شما در برنامه ثبت نشده؛ بنابراین این نقاط، خروج پله‌ای پیشنهادی‌اند و دستور فروش قطعی شخصی‌سازی‌شده نیستند."
@@ -920,9 +920,9 @@ class GoldFundStrategyActivity : Activity() {
 
             row.addView(label(
                 if (fund.dataComplete) {
-                    "${fund.name} | ${fund.asOf} | حباب ${fmt(fund.premium)}٪ | درصدک ${fmt(fund.premiumPercentile)} | خالص خرید حقیقی ${fund.netRealFlowToman?.let { fmt(it) + " تومان" } ?: "ناموجود"}"
+                    "${fund.name} | ${PersianDisplayFormat.dateText(fund.asOf)} | حباب ${fmt(fund.premium)}٪ | درصدک ${fmt(fund.premiumPercentile)} | خالص خرید حقیقی ${fund.netRealFlowToman?.let { fmt(it) + " تومان" } ?: "ناموجود"}"
                 } else {
-                    "${fund.name} | ${fund.asOf} | داده ناقص؛ فعلاً بدون رتبه و سیگنال"
+                    "${fund.name} | ${PersianDisplayFormat.dateText(fund.asOf)} | داده ناقص؛ فعلاً بدون رتبه و سیگنال"
                 },
                 12, true
             ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1041,6 +1041,12 @@ class GoldFundStrategyActivity : Activity() {
     private fun fmt(value: Double): String =
         NumberFormat.getNumberInstance(Locale("fa", "IR")).apply {
             maximumFractionDigits = 2
+            minimumFractionDigits = 0
+        }.format(value)
+
+    private fun fmtPrice(value: Double): String =
+        NumberFormat.getNumberInstance(Locale("fa", "IR")).apply {
+            maximumFractionDigits = 0
             minimumFractionDigits = 0
         }.format(value)
 
