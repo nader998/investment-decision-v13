@@ -37,8 +37,8 @@ def _int_header(response, name):
 
 def run_three_fund_market_probe(session, symbol_lookups):
     """Fetch daily OHLC/volume/value and one-day order-book history for three funds.
-    Hard ceiling: 90 credits total (75 for at most 250 price rows per fund + 15 for
-    one order-book day per fund). No intraday trades are downloaded.
+    Conservative ceiling: at most 150 daily rows per fund. The endpoint-reported balance
+    is checked before optional depth requests; no intraday trades are downloaded.
     """
     symbols = ("عیار", "آتش", "کهربا")
     start_date, end_date = "2026-03-21", "2026-12-16"
@@ -73,7 +73,7 @@ def run_three_fund_market_probe(session, symbol_lookups):
         try:
             response = session.get(
                 f"{BASE}/companies/{slug}/prices/",
-                params={"from": start_date, "to": end_date, "limit": 250},
+                params={"from": start_date, "to": end_date, "limit": 150},
                 timeout=45,
             )
             item = {"slug": slug, "prices_http_status": response.status_code}
@@ -87,19 +87,9 @@ def run_three_fund_market_probe(session, symbol_lookups):
                 continue
             payload = response.json()
             rows, cursor, meta = _payload_rows(payload)
-            # Follow any remaining page while the endpoint's short repeat window is open.
-            while cursor:
-                page = session.get(
-                    f"{BASE}/companies/{slug}/prices/",
-                    params={"from": start_date, "to": end_date, "limit": 250, "cursor": cursor},
-                    timeout=45,
-                )
-                if not page.ok:
-                    item["pagination_error"] = f"HTTP {page.status_code}: {page.text[:160]}"
-                    break
-                page_rows, cursor, page_meta = _payload_rows(page.json())
-                rows.extend(page_rows)
-                meta = page_meta or meta
+            rows = rows[:150]
+            if cursor:
+                item["pagination_note"] = "Additional pages intentionally not fetched; capped at 150 daily rows per symbol."
             item.update({
                 "status": "OK",
                 "price_rows": len(rows),
@@ -124,7 +114,7 @@ def run_three_fund_market_probe(session, symbol_lookups):
     except Exception:
         pass
 
-    if remaining >= 15:
+    if remaining >= 30:
         for symbol in symbols:
             item = report["symbols"].get(symbol, {})
             slug = item.get("slug")
@@ -145,18 +135,8 @@ def run_three_fund_market_probe(session, symbol_lookups):
                 if response.ok:
                     payload = response.json()
                     depth_rows, cursor, meta = _payload_rows(payload)
-                    while cursor:
-                        page = session.get(
-                            f"{BASE}/companies/{slug}/depth/history/",
-                            params={"limit": 5000, "cursor": cursor},
-                            timeout=45,
-                        )
-                        if not page.ok:
-                            depth_item["pagination_error"] = f"HTTP {page.status_code}: {page.text[:160]}"
-                            break
-                        page_rows, cursor, page_meta = _payload_rows(page.json())
-                        depth_rows.extend(page_rows)
-                        meta = page_meta or meta
+                    if cursor:
+                        depth_item["pagination_note"] = "Only first response page fetched to cap the sample to one bounded request per symbol."
                     valid_spreads = []
                     for row in depth_rows:
                         if int(row.get("level") or 0) != 1:
@@ -185,7 +165,7 @@ def run_three_fund_market_probe(session, symbol_lookups):
             except Exception as exc:
                 item["depth_sample"] = {"status": "REQUEST_ERROR", "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
     else:
-        report["depth_skipped_reason"] = f"Only {remaining} credits remain; three one-day samples require 15."
+        report["depth_skipped_reason"] = f"Only {remaining} credits remain; conservative reserve threshold for three one-day samples is 30."
 
     def write_csv(path, rows):
         if not rows:
