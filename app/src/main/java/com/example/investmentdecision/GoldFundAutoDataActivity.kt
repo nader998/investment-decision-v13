@@ -445,19 +445,30 @@ class GoldFundAutoDataActivity : Activity() {
         // aborting the entire fund's history calculation.
         var priceHistoryError: String? = null
         val priceRows = try {
-            val priceRoot = getJson("https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyList/$insCode/60")
+            // Keep enough rolling history for the 60-session bubble percentile,
+            // 20-session liquidity rank and subsequent forward evaluation.
+            val priceRoot = getJson("https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyList/$insCode/180")
             findArray(priceRoot, setOf("closingPriceDaily"))
         } catch (e: Exception) {
             priceHistoryError = e.message ?: "خطای دریافت تاریخچه قیمت TSETMC"
             JSONArray()
         }
 
-        val prices = mutableMapOf<String, Double>()
+        data class DailyMarketBar(
+            val close: Double,
+            val high: Double?,
+            val low: Double?,
+            val tradedValue: Double?
+        )
+        val prices = mutableMapOf<String, DailyMarketBar>()
         for (i in 0 until priceRows.length()) {
             val row = priceRows.optJSONObject(i) ?: continue
             val day = firstNumber(row, "dEven")?.toLong()?.toString() ?: continue
             val close = firstNumber(row, "pClosing")?.takeIf { it > 0.0 }?.div(10.0) ?: continue
-            prices[day] = close
+            val high = firstNumber(row, "pMax")?.takeIf { it > 0.0 }?.div(10.0)
+            val low = firstNumber(row, "pMin")?.takeIf { it > 0.0 }?.div(10.0)
+            val tradedValue = firstNumber(row, "qTotCap")?.takeIf { it >= 0.0 }?.div(10.0)
+            prices[day] = DailyMarketBar(close, high, low, tradedValue)
         }
 
         // Refresh the fund registry on every run; a permanently cached registry can become stale.
@@ -541,8 +552,16 @@ class GoldFundAutoDataActivity : Activity() {
         // Preserve every valid closing price even when NAV is unavailable for
         // that date. Technical entry/stop/target levels need price history only;
         // premium percentile and paired-history metrics still require both values.
-        prices.forEach { (day, close) ->
-            historyStore.upsert(insCode, day, close, navByDate[day])
+        prices.forEach { (day, bar) ->
+            historyStore.upsert(
+                insCode = insCode,
+                date = day,
+                closeToman = bar.close,
+                navToman = navByDate[day],
+                highToman = bar.high,
+                lowToman = bar.low,
+                tradeValueToman = bar.tradedValue
+            )
         }
 
         // TSETMC NAV history often has fewer than 60 matching observations.
