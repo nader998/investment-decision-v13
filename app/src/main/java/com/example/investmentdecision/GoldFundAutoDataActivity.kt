@@ -944,7 +944,7 @@ class GoldFundAutoDataActivity : Activity() {
             .apply { timeZone = TimeZone.getTimeZone("Asia/Tehran") }.format(Date(savedAt))
             else "نامشخص"
         val latest = cached.mapNotNull { dateKey(it.date) }.maxOrNull() ?: "نامشخص"
-        status.text = "$reason آخرین تاریخ داده: $latest | ذخیره روی گوشی: $savedText | تعداد صندوق‌ها: ${cached.size}. داده‌ها زنده نیستند."
+        status.text = "$reason آخرین تاریخ داده: ${PersianDisplayFormat.dateText(latest)} | ذخیره روی گوشی: ${PersianDisplayFormat.dateText(savedText)} | تعداد صندوق‌ها: ${cached.size}. داده‌ها زنده نیستند."
         cached.sortedBy { it.symbol }.forEach { addQuoteCard(it) }
     }
 
@@ -962,7 +962,7 @@ class GoldFundAutoDataActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         card.addView(text("${q.symbol} | ${q.name}", 15, true))
-        card.addView(text("زمان داده قیمت: ${q.date}", 11, false))
+        card.addView(text("زمان داده قیمت: ${PersianDisplayFormat.dateText(q.date)}", 11, false))
         card.addView(text("قیمت بازار: ${money(q.marketPriceToman)} تومان", 13, true))
         card.addView(text("NAV ابطال: ${money(q.navToman)} تومان", 13, false))
         val premium = if (q.marketPriceToman != null && q.navToman != null && q.navToman > 0.0) {
