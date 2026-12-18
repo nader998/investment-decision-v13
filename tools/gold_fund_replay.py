@@ -97,6 +97,38 @@ def levels(closes_newest):
     if stop<=0 or stop>=e2:return None
     risk=e1-stop
     return e1,e2,stop,e1+1.5*risk,e1+2.5*risk
+
+def simulate_levels(signal, observations, horizon):
+    cash=10.0; units=0.0; total_bought=0.0
+    e1=e2=stop=t1=t2=expired=None
+    status="در انتظار ورود"; done=False
+    for d,p in observations[:horizon]:
+        if not p or p<=0: continue
+        if e1 is None and p<=signal["stop_loss"]:
+            expired=d; status="بدون معامله؛ عبور از حد ضرر پیش از ورود"; done=True; break
+        if units>0 and p<=signal["stop_loss"]:
+            cash += units*signal["stop_loss"]; units=0
+            stop=d; status="حد ضرر فعال شد"; done=True; break
+        if e1 is None and p<=signal["entry1"]:
+            q=5.0/signal["entry1"]; units+=q; total_bought+=q; cash-=5.0; e1=d
+            status="ورود اول فعال شد"
+        if e1 is not None and e2 is None and t1 is None and p<=signal["entry2"] and p>signal["stop_loss"]:
+            q=5.0/signal["entry2"]; units+=q; total_bought+=q; cash-=5.0; e2=d
+            status="هر دو ورود فعال شدند"
+        if units>0 and t1 is None and p>=signal["target1"]:
+            q=min(units,total_bought*0.5); cash+=q*signal["target1"]; units-=q; t1=d
+            status="فروش اول فعال شد"
+        if units>0 and t1 is not None and p>=signal["target2"]:
+            cash+=units*signal["target2"]; units=0; t2=d
+            status="فروش دوم فعال شد"; done=True; break
+    if not done and units>0:
+        status="فروش اول انجام شده؛ باقی‌مانده باز و ارزش‌گذاری روزانه" if t1 else ("هر دو ورود فعال؛ معامله باز و ارزش‌گذاری روزانه" if e2 else "ورود اول فعال؛ معامله باز و ارزش‌گذاری روزانه")
+    elif not done and e1 is None:
+        status="در انتظار ورود؛ هیچ نقطه ورودی فعال نشده"
+    last=observations[min(horizon,len(observations))-1][1] if observations[:horizon] else None
+    pnl=(cash+units*last-10.0) if last else None
+    return {"entry1_date":e1,"entry2_date":e2,"stop_date":stop,"target1_date":t1,"target2_date":t2,"expired_date":expired,"status":status,"pnl_units":round(pnl,5) if pnl is not None else None,"return_pct":round(pnl/10*100,5) if pnl is not None else None}
+
 def main():
     Path("output").mkdir(exist_ok=True)
     listing=get_listing()
@@ -122,26 +154,17 @@ def main():
                 if not lv: continue
                 e1,e2,sl,t1,t2=lv
                 future=bars[i+1:i+11]
-                entry1=entry2=False; active=False; outcome="not_entered"; stop_hit=False; t1_hit=False; t2_hit=False; exit_date=""; exit_price=None
-                for d,close,nav in future:
-                    if not entry1 and close<=e1: entry1=True; active=True
-                    if not entry2 and close<=e2: entry2=True; active=True
-                    if active:
-                        if close<=sl: stop_hit=True; outcome="stop"; exit_date=d; exit_price=sl; break
-                        if close>=t2: t2_hit=True; outcome="target2"; exit_date=d; exit_price=t2; break
-                        if close>=t1: t1_hit=True; outcome="target1_touched"
-                if active and not exit_date:
-                    outcome="open_after_target1" if t1_hit else "open_position"
+                sig={"entry1":e1,"entry2":e2,"stop_loss":sl,"target1":t1,"target2":t2}
+                sims={h:simulate_levels(sig,[(x[0],x[1]) for x in future],h) for h in (1,3,5,10)}
                 horizons={}
                 for h in (1,3,5,10):
                     f=bars[i+1:i+1+h]
                     horizons[f"{h}d_close_return_pct"]=round((f[-1][1]/today[1]-1)*100,4) if len(f)==h else None
+                    horizons[f"{h}d_simulation"]=sims[h]
                 signals.append({"fund":name,"signal_date":today[0],"signal_close":today[1],
                     "bubble_percentile":round(percentile,2),"nav_return_15d_pct":round((today[2]/bars[i-15][2]-1)*100,3),
                     "entry1":round(e1,2),"entry2":round(e2,2),"stop_loss":round(sl,2),
-                    "target1":round(t1,2),"target2":round(t2,2),"entry1_touched_next_10d":entry1,
-                    "entry2_touched_next_10d":entry2,"stop_hit":stop_hit,"target1_touched":t1_hit,
-                    "target2_hit":t2_hit,"simulated_outcome":outcome,"exit_date":exit_date,"exit_price":exit_price,**horizons})
+                    "target1":round(t1,2),"target2":round(t2,2),**horizons})
                 row["signals"]+=1
         except Exception as e:
             row["status"]="ERROR: "+str(e)[:200]
