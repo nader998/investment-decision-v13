@@ -251,7 +251,7 @@ class GoldFundAutoDataActivity : Activity() {
                         val marketDate = orderedQuotes.mapNotNull { dateKey(it.date) }.maxOrNull()
                         val today = tehranTodayKey()
                         status.text = if (marketDate != null && marketDate < today) {
-                            "بازار امروز معامله جدیدی ثبت نکرده یا داده جدید منتشر نشده است. آخرین تاریخ داده: ${marketDate}. تعداد نمادها: ${candidates.size} | دریافت‌شده: ${quotes.size}"
+                            "بازار امروز معامله جدیدی ثبت نکرده یا داده جدید منتشر نشده است. آخرین تاریخ داده: ${PersianDisplayFormat.dateText(marketDate)}. تعداد نمادها: ${candidates.size} | دریافت‌شده: ${quotes.size}"
                         } else {
                             "اطلاعات بازار دریافت شد. تعداد نمادهای شناسایی‌شده: ${candidates.size} | دریافت‌شده: ${quotes.size}"
                         }
