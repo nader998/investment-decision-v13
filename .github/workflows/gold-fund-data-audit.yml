@@ -43,6 +43,7 @@ jobs:
           retention-days: 14
 
   fundai-three-fund-probe:
+    if: ${{ false }} # Disabled: prevent duplicate paid downloads until verified symbol mapping is ready.
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
