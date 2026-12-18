@@ -15,7 +15,7 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,14 +35,34 @@ jobs:
         run: python backtest/backtest.py --out backtest-output
       - name: Run premium-only event study
         run: python backtest/premium_event_study.py --input backtest-output/bourseeye_history.csv --out backtest-output
-      - name: Probe alternate TSETMC endpoints
-        if: always()
-        run: python backtest/tsetmc_endpoint_probe.py
-      - name: Upload diagnostic files
+      - name: Upload audit and FundAI diagnostic files
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gold-fund-source-audit
+          path: backtest-output/
+          if-no-files-found: warn
+          retention-days: 14
+
+  tsetmc-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install -r backtest/requirements.txt
+      - name: Probe alternate TSETMC endpoints
+        run: python backtest/tsetmc_endpoint_probe.py
+      - name: Upload TSETMC diagnostic files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsetmc-endpoint-probe
           path: backtest-output/
           if-no-files-found: warn
           retention-days: 14
