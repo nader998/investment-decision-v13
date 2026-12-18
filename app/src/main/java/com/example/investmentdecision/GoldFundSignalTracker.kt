@@ -253,14 +253,14 @@ class GoldFundSignalTrackerActivity : Activity() {
                 val latest = outcomes.last()
                 val c = card()
                 c.addView(label("${index + 1}. ${s.fundName}", 16, true))
-                c.addView(label("تاریخ سیگنال: ${dateText(s.signalDate)} | قیمت زمان سیگنال: ${fmt(s.signalPrice)} تومان", 12, false))
-                c.addView(label("ورود اول: ${fmt(s.entry1)} — ${level(latest.entry1Date, observations.isNotEmpty())}", 12, true))
-                c.addView(label("ورود دوم: ${fmt(s.entry2)} — ${level(latest.entry2Date, observations.isNotEmpty())}", 12, true))
-                c.addView(label("حد ضرر: ${fmt(s.stopLoss)} — ${level(latest.stopDate, observations.isNotEmpty())}", 12, true))
-                c.addView(label("فروش اول: ${fmt(s.target1)} — ${level(latest.target1Date, observations.isNotEmpty())}", 12, true))
-                c.addView(label("فروش دوم: ${fmt(s.target2)} — ${level(latest.target2Date, observations.isNotEmpty())}", 12, true))
+                c.addView(label("تاریخ سیگنال: ${PersianDisplayFormat.dateText(s.signalDate)} | قیمت زمان سیگنال: ${fmtPrice(s.signalPrice)} تومان", 12, false))
+                c.addView(label("ورود اول: ${fmtPrice(s.entry1)} — ${level(latest.entry1Date, observations.isNotEmpty())}", 12, true))
+                c.addView(label("ورود دوم: ${fmtPrice(s.entry2)} — ${level(latest.entry2Date, observations.isNotEmpty())}", 12, true))
+                c.addView(label("حد ضرر: ${fmtPrice(s.stopLoss)} — ${level(latest.stopDate, observations.isNotEmpty())}", 12, true))
+                c.addView(label("فروش اول: ${fmtPrice(s.target1)} — ${level(latest.target1Date, observations.isNotEmpty())}", 12, true))
+                c.addView(label("فروش دوم: ${fmtPrice(s.target2)} — ${level(latest.target2Date, observations.isNotEmpty())}", 12, true))
                 c.addView(label(
-                    "خروج اضطراری / تغییر روند: ${s.emergencyExitDate?.let { "صادر شد: ${dateText(it)}" } ?: "فعلاً فعال نشده"}",
+                    "خروج اضطراری / تغییر روند: ${s.emergencyExitDate?.let { "صادر شد: ${PersianDisplayFormat.dateText(it)}" } ?: "فعلاً فعال نشده"}",
                     12, true
                 ))
                 c.addView(label("برآیند در افق‌های ارزیابی", 14, true))
@@ -293,11 +293,12 @@ class GoldFundSignalTrackerActivity : Activity() {
     }
 
     private fun level(date: String?, hasHistory: Boolean): String = when {
-        date != null -> "فعال شد: ${dateText(date)}"
+        date != null -> "فعال شد: ${PersianDisplayFormat.dateText(date)}"
         !hasHistory -> "داده‌ای برای بررسی موجود نیست"
         else -> "تا آخرین داده، فعلاً فعال نشده"
     }
-    private fun dateText(v: String) = if (v.length == 8) "${v.substring(0,4)}/${v.substring(4,6)}/${v.substring(6,8)}" else v
+    private fun fmtPrice(v: Double) = NumberFormat.getNumberInstance(Locale("fa", "IR"))
+        .apply { maximumFractionDigits = 0; minimumFractionDigits = 0 }.format(v)
     private fun signed(v: Double) = (if (v > 0.0000001) "+" else "") + fmt(v)
     private fun fmt(v: Double) = NumberFormat.getNumberInstance(Locale("fa", "IR"))
         .apply { maximumFractionDigits = 3; minimumFractionDigits = 0 }.format(v)
@@ -317,4 +318,37 @@ class GoldFundSignalTrackerActivity : Activity() {
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
     ).apply { bottomMargin = dp(9) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}
+
+
+/** Converts Gregorian date tokens to the Persian calendar for display only.
+ * Stored dates remain Gregorian YYYYMMDD for history matching and calculations.
+ */
+internal object PersianDisplayFormat {
+    private val datePattern = Regex("(?<!\\d)(\\d{4})[-/]?(\\d{2})[-/]?(\\d{2})(?!\\d)")
+    private val digits = NumberFormat.getIntegerInstance(Locale("fa", "IR"))
+
+    fun dateText(value: String): String = datePattern.replace(value) { match ->
+        try {
+            val year = match.groupValues[1].toInt()
+            val month = match.groupValues[2].toInt()
+            val day = match.groupValues[3].toInt()
+            val gregorian = java.util.GregorianCalendar(
+                java.util.TimeZone.getTimeZone("UTC"), Locale.US
+            ).apply {
+                isLenient = false
+                clear()
+                set(year, month - 1, day, 12, 0, 0)
+            }
+            val persian = android.icu.util.PersianCalendar(Locale("fa", "IR")).apply {
+                timeZone = android.icu.util.TimeZone.getTimeZone("UTC")
+                timeInMillis = gregorian.timeInMillis
+            }
+            "${digits.format(persian.get(android.icu.util.Calendar.YEAR))}/" +
+                "${digits.format(persian.get(android.icu.util.Calendar.MONTH) + 1).padStart(2, '۰')}/" +
+                "${digits.format(persian.get(android.icu.util.Calendar.DAY_OF_MONTH)).padStart(2, '۰')}"
+        } catch (_: Exception) {
+            match.value
+        }
+    }
 }
