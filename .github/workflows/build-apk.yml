@@ -11,6 +11,7 @@ on:
       - main
       - fix/auto-fund-data-completion
       - feature/signal-performance-tracker-v2
+      - feature/persian-date-integer-prices
 
 jobs:
   build:
