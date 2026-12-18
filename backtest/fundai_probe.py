@@ -58,6 +58,17 @@ def run_three_fund_market_probe(session, symbol_lookups):
         report["account_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
         return report
 
+    # Do not start a second concurrent probe after another run has consumed credits.
+    # 90 credits is the conservative full-run reserve (150 rows x 3 symbols at up to
+    # 2x night pricing); if less remains, preserve the balance and report the skip.
+    if remaining < 90:
+        report["status"] = "SKIPPED_INSUFFICIENT_RESERVED_BALANCE"
+        report["skip_reason"] = f"Only {remaining} credits remain; at least 90 are reserved for a bounded full probe."
+        report["credits_remaining_after_probe"] = remaining
+        (OUT / "fundai_stage2_summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("FundAI stage 2 skipped to protect remaining credits: " + report["skip_reason"], flush=True)
+        return report
+
     all_prices, all_depth, spread_summaries = [], [], []
     lookup_by_symbol = {x.get("symbol_query"): x for x in symbol_lookups}
     for symbol in symbols:
