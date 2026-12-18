@@ -12,7 +12,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * but are not counted as exchange trading days.
  */
 class GoldFundHistoryStore(context: Context) :
-    SQLiteOpenHelper(context, "gold_fund_history.db", null, 1) {
+    SQLiteOpenHelper(context, "gold_fund_history.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -22,6 +22,9 @@ class GoldFundHistoryStore(context: Context) :
                 trade_date TEXT NOT NULL,
                 close_toman REAL,
                 nav_toman REAL,
+                high_toman REAL,
+                low_toman REAL,
+                trade_value_toman REAL,
                 fetched_at INTEGER NOT NULL,
                 PRIMARY KEY (ins_code, trade_date)
             )
@@ -31,32 +34,56 @@ class GoldFundHistoryStore(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // No destructive migration is needed for version 1.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE daily_history ADD COLUMN high_toman REAL")
+            db.execSQL("ALTER TABLE daily_history ADD COLUMN low_toman REAL")
+            db.execSQL("ALTER TABLE daily_history ADD COLUMN trade_value_toman REAL")
+        }
     }
 
-    fun upsert(insCode: String, date: String, closeToman: Double?, navToman: Double?) {
+    fun upsert(
+        insCode: String,
+        date: String,
+        closeToman: Double?,
+        navToman: Double?,
+        highToman: Double? = null,
+        lowToman: Double? = null,
+        tradeValueToman: Double? = null
+    ) {
         if (insCode.isBlank() || !date.matches(Regex("\\d{8}"))) return
         val db = writableDatabase
         var existingClose: Double? = null
         var existingNav: Double? = null
+        var existingHigh: Double? = null
+        var existingLow: Double? = null
+        var existingTradeValue: Double? = null
         db.rawQuery(
-            "SELECT close_toman, nav_toman FROM daily_history WHERE ins_code = ? AND trade_date = ?",
+            "SELECT close_toman, nav_toman, high_toman, low_toman, trade_value_toman FROM daily_history WHERE ins_code = ? AND trade_date = ?",
             arrayOf(insCode, date)
         ).use { cursor ->
             if (cursor.moveToFirst()) {
                 if (!cursor.isNull(0)) existingClose = cursor.getDouble(0)
                 if (!cursor.isNull(1)) existingNav = cursor.getDouble(1)
+                if (!cursor.isNull(2)) existingHigh = cursor.getDouble(2)
+                if (!cursor.isNull(3)) existingLow = cursor.getDouble(3)
+                if (!cursor.isNull(4)) existingTradeValue = cursor.getDouble(4)
             }
         }
         // A missing value from one source must never erase a valid value already
         // collected from another source for the same fund/date.
         val finalClose = closeToman?.takeIf { it.isFinite() && it > 0.0 } ?: existingClose
         val finalNav = navToman?.takeIf { it.isFinite() && it > 0.0 } ?: existingNav
+        val finalHigh = highToman?.takeIf { it.isFinite() && it > 0.0 } ?: existingHigh
+        val finalLow = lowToman?.takeIf { it.isFinite() && it > 0.0 } ?: existingLow
+        val finalTradeValue = tradeValueToman?.takeIf { it.isFinite() && it >= 0.0 } ?: existingTradeValue
         val values = ContentValues().apply {
             put("ins_code", insCode)
             put("trade_date", date)
             if (finalClose != null) put("close_toman", finalClose) else putNull("close_toman")
             if (finalNav != null) put("nav_toman", finalNav) else putNull("nav_toman")
+            if (finalHigh != null) put("high_toman", finalHigh) else putNull("high_toman")
+            if (finalLow != null) put("low_toman", finalLow) else putNull("low_toman")
+            if (finalTradeValue != null) put("trade_value_toman", finalTradeValue) else putNull("trade_value_toman")
             put("fetched_at", System.currentTimeMillis())
         }
         db.insertWithOnConflict(
@@ -167,6 +194,62 @@ class GoldFundHistoryStore(context: Context) :
             }
         }
         return result
+    }
+
+
+    data class BacktestObservation(
+        val date: String,
+        val close: Double,
+        val nav: Double?,
+        val high: Double?,
+        val low: Double?,
+        val tradeValue: Double?
+    )
+
+    /** Historical market fields required for a reproducible strategy backtest. */
+    fun backtestObservations(insCode: String, limit: Int = 180): List<BacktestObservation> {
+        val result = mutableListOf<BacktestObservation>()
+        readableDatabase.rawQuery(
+            """
+            SELECT trade_date, close_toman, nav_toman, high_toman, low_toman, trade_value_toman
+            FROM daily_history
+            WHERE ins_code = ? AND close_toman > 0
+            ORDER BY trade_date ASC LIMIT ?
+            """.trimIndent(),
+            arrayOf(insCode, limit.coerceIn(1, 1000).toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result.add(
+                    BacktestObservation(
+                        date = cursor.getString(0),
+                        close = cursor.getDouble(1),
+                        nav = if (cursor.isNull(2)) null else cursor.getDouble(2),
+                        high = if (cursor.isNull(3)) null else cursor.getDouble(3),
+                        low = if (cursor.isNull(4)) null else cursor.getDouble(4),
+                        tradeValue = if (cursor.isNull(5)) null else cursor.getDouble(5)
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    fun backtestFieldCoverage(insCode: String): IntArray {
+        readableDatabase.rawQuery(
+            """
+            SELECT COUNT(*),
+                   SUM(CASE WHEN nav_toman > 0 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN high_toman > 0 AND low_toman > 0 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN trade_value_toman >= 0 THEN 1 ELSE 0 END)
+            FROM daily_history WHERE ins_code = ? AND close_toman > 0
+            """.trimIndent(),
+            arrayOf(insCode)
+        ).use { cursor ->
+            if (cursor.moveToFirst()) return IntArray(4) { i ->
+                if (cursor.isNull(i)) 0 else cursor.getInt(i)
+            }
+        }
+        return IntArray(4)
     }
 
     fun percentile60(insCode: String): Double? {
