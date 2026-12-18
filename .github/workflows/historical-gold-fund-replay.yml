@@ -1,0 +1,31 @@
+name: Historical gold fund replay (test only)
+on:
+  push:
+    branches:
+      - test/historical-gold-fund-replay
+    paths:
+      - '.github/workflows/historical-gold-fund-replay.yml'
+      - 'tools/gold_fund_replay.py'
+      - 'tools/requirements-backtest.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r tools/requirements-backtest.txt
+      - run: python tools/gold_fund_replay.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-gold-fund-replay
+          path: |
+            output/signals.csv
+            output/coverage.csv
+            output/summary.json
+          if-no-files-found: error
