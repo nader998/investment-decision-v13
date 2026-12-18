@@ -54,15 +54,15 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: python -m pip install -r backtest/requirements.txt
-      - name: Probe three funds with bounded credit usage
+      - name: Probe ten additional funds with a strict 190-credit cap
         env:
           FUNDAI_API_KEY: ${{ secrets.FUNDAI_API_KEY }}
-        run: python backtest/fundai_probe.py
-      - name: Upload FundAI three-fund source probe
+        run: python backtest/fundai_ten_fund_probe.py
+      - name: Upload FundAI ten-fund source probe
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fundai-three-fund-probe
+          name: fundai-ten-fund-probe
           path: backtest-output/
           if-no-files-found: warn
           retention-days: 14
