@@ -70,8 +70,38 @@ def main():
         except requests.RequestException as exc:
             report["checks"][name] = {"error_type": type(exc).__name__, "error": str(exc)[:180]}
             print(f"{name}: request error: {type(exc).__name__}: {str(exc)[:150]}")
+    # Targeted free symbol lookups: the default company page is cursor-paginated,
+    # so absence from its first page does not prove a fund is unsupported.
+    symbol_lookups = []
+    for symbol in ("عیار", "آتش", "کهربا"):
+        try:
+            response = session.get(BASE + "/companies/", params={"symbol": symbol}, timeout=20)
+            row = {"symbol_query": symbol, "http_status": response.status_code, "ok": response.ok}
+            for h in ("X-Credits-Charged", "X-Credits-Remaining"):
+                if h in response.headers:
+                    row[h.lower().replace("-", "_")] = response.headers[h]
+            if response.ok:
+                payload = response.json()
+                data = unwrap_data(payload)
+                if isinstance(data, dict):
+                    rows = data.get("results", data.get("companies", data.get("items", data.get("data", []))))
+                    row["response_keys"] = sorted(str(k) for k in data.keys())
+                    row["next_cursor_present"] = bool(data.get("next_cursor"))
+                else:
+                    rows = data
+                if isinstance(rows, list):
+                    row["match_count"] = len(rows)
+                    row["matches"] = [
+                        {k: item[k] for k in ("slug", "symbol", "name") if k in item}
+                        for item in rows[:20] if isinstance(item, dict)
+                    ]
+            symbol_lookups.append(row)
+        except (requests.RequestException, ValueError) as exc:
+            symbol_lookups.append({"symbol_query": symbol, "error_type": type(exc).__name__, "error": str(exc)[:160]})
+    report["symbol_lookups"] = symbol_lookups
     (OUT / "fundai_probe.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     statuses = [v.get("http_status") for v in report["checks"].values()]
+    statuses.extend(v.get("http_status") for v in symbol_lookups if "http_status" in v)
     return 0 if statuses and all(s is not None and 200 <= s < 300 for s in statuses) else 1
 
 if __name__ == "__main__":
