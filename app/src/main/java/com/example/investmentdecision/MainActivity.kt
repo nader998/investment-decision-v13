@@ -660,7 +660,7 @@ class MainActivity : Activity() {
         addResult(
             resultCard,
             "۳. ارزش محاسباتی طلا",
-            "محاسباتی: ${fmt(theoreticalGold)} | بازار: ${fmt(g)}",
+            "محاسباتی: ${fmtPrice(theoreticalGold)} | بازار: ${fmtPrice(g)}",
             when {
                 theoreticalGold > g ->
                     "سیگنال: بازار پایین‌تر از ارزش محاسباتی است؛ طلا بخر."
@@ -676,7 +676,7 @@ class MainActivity : Activity() {
         addResult(
             resultCard,
             "۴. دلار محاسباتی از درهم",
-            "محاسباتی: ${fmt(theoreticalDollar)} | سایت: ${fmt(d)}",
+            "محاسباتی: ${fmtPrice(theoreticalDollar)} | سایت: ${fmtPrice(d)}",
             when {
                 theoreticalDollar - d > tolerance ->
                     "سیگنال: دلار بخر."
@@ -904,6 +904,12 @@ class MainActivity : Activity() {
             Locale("fa", "IR")
         ).apply {
             maximumFractionDigits = 2
+            minimumFractionDigits = 0
+        }.format(value)
+
+    private fun fmtPrice(value: Double): String =
+        NumberFormat.getNumberInstance(Locale("fa", "IR")).apply {
+            maximumFractionDigits = 0
             minimumFractionDigits = 0
         }.format(value)
 
