@@ -4,3 +4,5 @@ The GitHub Actions workflow runs the source coverage diagnostic for all 29 mappe
 
 
 Stage 1 replay added: backtest/stage1_first_green.py. The audit workflow now runs it after the paired close/NAV history is refreshed.
+
+Workflow YAML corrected; re-triggering audit for stage-1 validation.
