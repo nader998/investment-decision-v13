@@ -35,7 +35,7 @@ jobs:
         run: python backtest/backtest.py --out backtest-output
       - name: Run premium-only event study
         run: python backtest/premium_event_study.py --input backtest-output/bourseeye_history.csv --out backtest-output
-      - name: Upload audit and FundAI diagnostic files
+      - name: Run stage-1 first-green-after-correction replay\n        run: python backtest/stage1_first_green.py --input backtest-output/bourseeye_history.csv --out backtest-output\n      - name: Upload audit and FundAI diagnostic files
         if: always()
         uses: actions/upload-artifact@v4
         with:
