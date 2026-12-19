@@ -68,6 +68,32 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  fundai-one-day-depth-test:
+    if: startsWith(github.event.head_commit.message, '[fundai-depth-test]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install -r backtest/requirements.txt
+      - name: Fetch one symbol depth history for one day (hard cap 5 credits)
+        env:
+          FUNDAI_API_KEY: ${{ secrets.FUNDAI_API_KEY }}
+        run: python backtest/fundai_one_day_depth_test.py
+      - name: Upload one-day depth test result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fundai-one-day-depth-test
+          path: backtest-output/fundai_one_day_depth_test_*
+          if-no-files-found: warn
+          retention-days: 7
+
   tsetmc-probe:
     runs-on: ubuntu-latest
     timeout-minutes: 15
