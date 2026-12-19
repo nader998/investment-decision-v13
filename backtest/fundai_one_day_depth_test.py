@@ -11,7 +11,7 @@ BASE = "https://fundai.ir/api/data/v1"
 SLUG = "iar"
 DATE = "2026-12-16"
 INITIAL_CURSOR = "WyIyMDI2LTEyLTE2Iiw1MDAwXQ"
-MAX_PAGES = 100
+MAX_PAGES = 100  # hard safety ceiling; cursor pages are documented free for one hour
 OUT = Path("backtest-output")
 OUT.mkdir(exist_ok=True)
 
