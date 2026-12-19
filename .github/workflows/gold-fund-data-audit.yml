@@ -90,7 +90,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fundai-one-day-depth-test
-          path: backtest-output/fundai_one_day_depth_test_*
+          path: |
+            backtest-output/fundai_one_day_depth_test_*
+            backtest-output/fundai_depth_pagination_*
           if-no-files-found: warn
           retention-days: 7
 
