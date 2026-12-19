@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded FundAI OHLC download for ten additional gold funds; never re-fetch the first three."""
+"""Bounded FundAI OHLC download for three additional gold funds; never re-fetch the first three."""
 import csv, json, os, re, sys, time
 from pathlib import Path
 import requests
@@ -8,12 +8,13 @@ BASE = "https://fundai.ir/api/data/v1"
 KEY = os.environ.get("FUNDAI_API_KEY", "").strip()
 OUT = Path("backtest-output")
 OUT.mkdir(exist_ok=True)
-# Ten verified symbols from the current Bourseeye paired-coverage audit; excludes عیار، آتش، کهربا.
-SYMBOLS = ["مثقال", "گوهر", "ریتون", "امرالد", "آلتون", "گلدا", "رزترنج", "زمرد", "جواهر", "جامطلا"]
+# Three verified symbols from the current Bourseeye paired-coverage audit; excludes عیار، آتش، کهربا.
+SYMBOLS = ["مثقال", "گوهر", "ریتون"]
 FROM_DATE, TO_DATE = "2026-03-21", "2026-12-16"
-MAX_ROWS_PER_SYMBOL = 150
-MAX_TOTAL_CREDITS = 150
-ESTIMATED_PER_SYMBOL = 15
+MAX_ROWS_PER_SYMBOL = 250
+MAX_TOTAL_CREDITS = 90
+# Previous successful OHLC batch charged 24 credits per symbol; reserve 30 to avoid overruns.
+ESTIMATED_PER_SYMBOL = 30
 TRANS = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک"})
 
 def norm(value):
@@ -71,13 +72,13 @@ def main():
     except Exception as exc:
         report["status"] = "ACCOUNT_CHECK_FAILED"
         report["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
-        (OUT / "fundai_ten_fund_summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        (OUT / "fundai_three_fund_summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(report, ensure_ascii=False))
         return 1
     report["starting_credits"] = balance
     if balance < MAX_TOTAL_CREDITS:
         report["status"] = "SKIPPED_INSUFFICIENT_BALANCE"
-        report["error"] = f"Need at least {MAX_TOTAL_CREDITS} credits for the capped ten-symbol batch; balance is {balance}."
+        report["error"] = f"Need at least {MAX_TOTAL_CREDITS} credits for the capped three-symbol batch; balance is {balance}."
         (OUT / "fundai_ten_fund_summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(report, ensure_ascii=False))
         return 0
@@ -145,7 +146,7 @@ def main():
             report["symbols"][symbol] = item
         time.sleep(0.25)
 
-    write_csv(OUT / "fundai_prices_10_additional_funds.csv", all_prices)
+    write_csv(OUT / "fundai_prices_3_additional_funds.csv", all_prices)
     report["downloaded_rows_total"] = len(all_prices)
     report["credits_remaining_reported"] = remaining
     report["successful_symbols"] = sum(x.get("status") == "OK" for x in report["symbols"].values())
