@@ -8,7 +8,7 @@ import requests
 
 BASE = "https://fundai.ir/api/data/v1"
 SYMBOL = "عیار"
-DATE = "2026-12-17"  # recent completed Tehran trading day
+DATE = "2026-12-16"  # verified prior Tehran trading day
 MAX_CREDITS = 5
 OUT = Path("backtest-output")
 OUT.mkdir(exist_ok=True)
