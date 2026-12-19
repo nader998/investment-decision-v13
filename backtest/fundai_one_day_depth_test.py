@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""One-symbol, one-day FundAI depth-history test. Hard cap: 5 credits."""
+"""One-symbol, one-day FundAI depth-history test. Hard cap: 5 credits.
+Authorized test run: one symbol (عیار), one date (2026-12-17), no retries.
+"""
 import json, os, re, sys
 from pathlib import Path
 import requests
