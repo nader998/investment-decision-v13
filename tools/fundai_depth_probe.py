@@ -22,7 +22,11 @@ lookup = s.get(f"{BASE}/companies/", params={"symbol": SYMBOL, "limit": 20}, tim
 lookup.raise_for_status()
 lookup_payload = lookup.json()
 matches = lookup_payload.get("data") or []
-match = next((x for x in matches if x.get("symbol") == SYMBOL), None)
+def norm_symbol(value):
+    value = str(value or "").replace("ك", "ک").replace("ي", "ی").replace("ى", "ی").replace("\u200c", "")
+    return "".join(value.split())
+
+match = next((x for x in matches if norm_symbol(x.get("symbol")) == norm_symbol(SYMBOL)), None)
 if not match:
     (OUT / "company_lookup.json").write_text(json.dumps(lookup_payload, ensure_ascii=False, indent=2), encoding="utf-8")
     raise SystemExit(f"Symbol {SYMBOL!r} not found in free /companies/ lookup; see company_lookup.json")
