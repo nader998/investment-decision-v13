@@ -17,7 +17,21 @@ if not KEY:
 
 s = requests.Session()
 s.headers.update({"Authorization": f"Bearer {KEY}", "Accept": "application/json", "User-Agent": "fundai-depth-history-probe/1.0"})
-url = f"{BASE}/companies/{requests.utils.quote(SYMBOL, safe='')}/depth/history/"
+# Resolve the official company slug first; the API documents /companies/?symbol=... as free.
+lookup = s.get(f"{BASE}/companies/", params={"symbol": SYMBOL, "limit": 20}, timeout=30)
+lookup.raise_for_status()
+lookup_payload = lookup.json()
+matches = lookup_payload.get("data") or []
+match = next((x for x in matches if x.get("symbol") == SYMBOL), None)
+if not match and matches:
+    match = matches[0]
+if not match:
+    (OUT / "company_lookup.json").write_text(json.dumps(lookup_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    raise SystemExit(f"Symbol {SYMBOL!r} not found in free /companies/ lookup; see company_lookup.json")
+slug = match.get("slug")
+if not slug:
+    raise SystemExit("Company lookup returned no slug.")
+url = f"{BASE}/companies/{slug}/depth/history/"
 params = {"date": DATE, "limit": 5000}
 all_rows, pages, headers_seen = [], 0, {}
 while True:
@@ -69,7 +83,7 @@ with (OUT / "reconstructed_spread.csv").open("w", newline="", encoding="utf-8-si
 meta = payload.get("meta") or {}
 valid_spreads = [x["spread_pct"] for x in snapshots if x["spread_pct"] is not None]
 summary = {
-    "symbol_requested": SYMBOL, "date_requested": DATE, "pages": pages,
+    "symbol_requested": SYMBOL, "company_slug": slug, "date_requested": DATE, "pages": pages,
     "event_rows": len(all_rows), "distinct_times": len({x.get("time") for x in all_rows if x.get("time")}),
     "levels_seen": sorted({x.get("level") for x in all_rows if x.get("level") is not None}),
     "rows_with_time": sum(bool(x.get("time")) for x in all_rows),
