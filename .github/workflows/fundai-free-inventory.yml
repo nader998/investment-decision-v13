@@ -15,12 +15,12 @@ jobs:
           python-version: "3.12"
       - name: Install dependency
         run: python -m pip install requests
-      - name: Fetch free Fundai metadata only
+      - name: Fetch free Fundai metadata and symbol coverage
         env:
           FUNDAI_API_KEY: ${{ secrets.FUNDAI_API_KEY }}
         run: |
           python - <<'PY'
-          import json, os, requests
+          import csv, json, os, time, requests
           from pathlib import Path
           base = "https://fundai.ir/api/data/v1"
           key = os.environ.get("FUNDAI_API_KEY", "").strip()
@@ -30,38 +30,40 @@ jobs:
           s.headers.update({"Authorization": f"Bearer {key}", "Accept": "application/json", "User-Agent": "gold-fund-free-inventory/1.0"})
           out = Path("fundai_free_inventory")
           out.mkdir(exist_ok=True)
-          endpoints = {
-              "account": "/me/",
-              "datasets": "/datasets/",
-              "usage": "/usage/",
-              "companies": "/companies/",
-          }
+          symbols = ["آلتون","آرژان","امرالد","درنا","رزگلد","زمرد","سیان","سیلوا","سیمین","سیگلو","قیراط","کهربا","لیان","مثقال","میراث","نفیس","نقرآمد","نقرا","نقرسا","نقرفام","نقرین","نگین فارس","همیان","هیرا","یاس","پلانا","گلدیس","گنج","گوهر","ریتون","عیار"]
           report = {}
-          for name, path in endpoints.items():
-              r = s.get(base + path, params={"limit": 1000} if name == "companies" else None, timeout=45)
-              item = {"http_status": r.status_code, "url": r.url}
+          for name, path in [("account","/me/"),("datasets","/datasets/"),("usage","/usage/")]:
+              r = s.get(base + path, timeout=45)
+              r.raise_for_status()
+              payload = r.json()
+              (out / f"{name}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+              report[name] = payload.get("data")
+          dataset_rows = report["datasets"] or []
+          report["datasets_summary"] = [{"key":d.get("key"),"cost":d.get("cost"),"unit":d.get("unit"),"per":d.get("per"),"per_rows":d.get("per_rows"),"available":d.get("available"),"path":d.get("path")} for d in dataset_rows if d.get("key") in ("companies","prices","technical","depth_history","trades","candles","flow_intraday","depth","states")]
+          matches = []
+          for i, symbol in enumerate(symbols):
+              time.sleep(2.2)
+              r = s.get(base + "/companies/", params={"symbol":symbol,"limit":20}, timeout=45)
+              row = {"requested_symbol":symbol,"http_status":r.status_code,"matches":[]}
               try:
                   payload = r.json()
-                  (out / f"{name}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-                  item["top_level_keys"] = list(payload.keys()) if isinstance(payload, dict) else None
-                  if name == "companies":
-                      rows = payload.get("data", []) if isinstance(payload, dict) else []
-                      item["returned_rows"] = len(rows)
-                      item["sample_symbols"] = [x.get("symbol") for x in rows[:20] if isinstance(x, dict)]
-                      item["pagination"] = {k: payload.get(k) for k in ("next","next_cursor","count","total","page","pages") if k in payload}
-                  elif name == "datasets":
-                      item["dataset_count"] = len(payload.get("data", [])) if isinstance(payload, dict) and isinstance(payload.get("data"), list) else None
-                  elif name == "usage":
-                      item["usage_payload"] = payload
-                  elif name == "account":
-                      item["account_payload"] = payload
+                  rows = payload.get("data",[]) if isinstance(payload,dict) else []
+                  row["matches"] = [{"symbol":x.get("symbol"),"name":x.get("name"),"slug":x.get("slug"),"market":x.get("market")} for x in rows if isinstance(x,dict)]
+                  row["exact_match"] = next((x for x in row["matches"] if str(x.get("symbol","")).replace("ي","ی").replace("ك","ک").replace(" ","") == symbol.replace("ي","ی").replace("ك","ک").replace(" ","")),None)
               except Exception:
-                  item["body_preview"] = r.text[:2000]
-              report[name] = item
-              if r.status_code != 200:
-                  print(f"{name}: HTTP {r.status_code}")
+                  row["body_preview"] = r.text[:1000]
+              matches.append(row)
+              print(f"{symbol}: HTTP {r.status_code}, matches={len(row['matches'])}")
+          report["symbol_lookup"] = matches
+          (out / "symbol_lookup.json").write_text(json.dumps(matches, ensure_ascii=False, indent=2), encoding="utf-8")
           (out / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-          print(json.dumps(report, ensure_ascii=False, indent=2))
+          with (out / "symbol_lookup.csv").open("w",newline="",encoding="utf-8-sig") as f:
+              w=csv.DictWriter(f,fieldnames=["requested_symbol","http_status","matched_symbol","name","slug","exact_match"])
+              w.writeheader()
+              for x in matches:
+                  m=x.get("exact_match") or {}
+                  w.writerow({"requested_symbol":x["requested_symbol"],"http_status":x["http_status"],"matched_symbol":m.get("symbol"),"name":m.get("name"),"slug":m.get("slug"),"exact_match":bool(m)})
+          print("Free metadata and symbol lookup completed.")
           PY
       - name: Upload free inventory
         if: always()
