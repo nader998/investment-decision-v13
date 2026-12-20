@@ -1,0 +1,29 @@
+name: TSETMC historical order-book probe
+on:
+  push:
+    branches:
+      - research/tsetmc-spread-probe
+    paths:
+      - 'tools/tsetmc_spread_probe.py'
+      - '.github/workflows/tsetmc-spread-probe.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependency
+        run: pip install requests
+      - name: Probe TSETMC historical order book
+        run: python tools/tsetmc_spread_probe.py
+      - name: Upload raw probe and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsetmc-ayar-spread-probe
+          path: tsetmc_spread_probe/
+          if-no-files-found: error
+          retention-days: 14
