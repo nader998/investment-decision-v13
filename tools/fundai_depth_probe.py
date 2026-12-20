@@ -6,8 +6,8 @@ from urllib.parse import urlencode
 import requests
 
 BASE = "https://fundai.ir/api/data/v1"
-SYMBOL = os.getenv("FUNDAI_SYMBOL", "عیار")
-DATE = os.getenv("FUNDAI_DATE", "2026-12-16")
+SYMBOL = os.getenv("FUNDAI_SYMBOL") or "عیار"
+DATE = os.getenv("FUNDAI_DATE") or "2026-12-16"
 KEY = os.getenv("FUNDAI_API_KEY", "").strip()
 OUT = Path("fundai_probe_output")
 OUT.mkdir(exist_ok=True)
@@ -23,8 +23,6 @@ lookup.raise_for_status()
 lookup_payload = lookup.json()
 matches = lookup_payload.get("data") or []
 match = next((x for x in matches if x.get("symbol") == SYMBOL), None)
-if not match and matches:
-    match = matches[0]
 if not match:
     (OUT / "company_lookup.json").write_text(json.dumps(lookup_payload, ensure_ascii=False, indent=2), encoding="utf-8")
     raise SystemExit(f"Symbol {SYMBOL!r} not found in free /companies/ lookup; see company_lookup.json")
