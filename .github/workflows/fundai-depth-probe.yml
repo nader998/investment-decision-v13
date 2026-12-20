@@ -27,8 +27,8 @@ jobs:
       - name: Probe Fundai historical order book
         env:
           FUNDAI_API_KEY: ${{ secrets.FUNDAI_API_KEY }}
-          FUNDAI_SYMBOL: ${{ inputs.symbol }}
-          FUNDAI_DATE: ${{ inputs.date }}
+          FUNDAI_SYMBOL: ${{ inputs.symbol || 'عیار' }}
+          FUNDAI_DATE: ${{ inputs.date || '2026-12-16' }}
         run: python tools/fundai_depth_probe.py
       - name: Upload probe result
         if: always()
