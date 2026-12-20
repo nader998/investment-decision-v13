@@ -1,0 +1,37 @@
+name: Fundai historical depth probe
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: Trading symbol
+        required: true
+        default: "عیار"
+      date:
+        description: Completed trading date (YYYY-MM-DD)
+        required: true
+        default: "2026-12-16"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependency
+        run: python -m pip install requests
+      - name: Probe Fundai historical order book
+        env:
+          FUNDAI_API_KEY: ${{ secrets.FUNDAI_API_KEY }}
+          FUNDAI_SYMBOL: ${{ inputs.symbol }}
+          FUNDAI_DATE: ${{ inputs.date }}
+        run: python tools/fundai_depth_probe.py
+      - name: Upload probe result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fundai-depth-probe
+          path: fundai_probe_output/
+          if-no-files-found: warn
