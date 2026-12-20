@@ -37,3 +37,5 @@ jobs:
           name: fundai-depth-probe
           path: fundai_probe_output/
           if-no-files-found: warn
+
+# Trigger probe after slug-resolution fix.
