@@ -1,5 +1,7 @@
 name: Fundai historical depth probe
 on:
+  push:
+    branches: [research/fundai-depth-probe]
   workflow_dispatch:
     inputs:
       symbol:
