@@ -17,6 +17,10 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        symbol: ["عیار", "مثقال", "کهربا", "گنج", "گوهر", "ریتون"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,14 +31,14 @@ jobs:
       - name: Probe Fundai historical order book
         env:
           FUNDAI_API_KEY: ${{ secrets.FUNDAI_API_KEY }}
-          FUNDAI_SYMBOL: ${{ inputs.symbol || 'عیار' }}
+          FUNDAI_SYMBOL: ${{ matrix.symbol }}
           FUNDAI_DATE: ${{ inputs.date || '2026-12-16' }}
         run: python tools/fundai_depth_probe.py
       - name: Upload probe result
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fundai-depth-probe
+          name: fundai-depth-probe-${{ matrix.symbol }}
           path: fundai_probe_output/
           if-no-files-found: warn
 
